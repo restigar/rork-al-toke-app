@@ -26,6 +26,8 @@ import {
 } from 'expo-audio';
 import { useAuth } from '../../context/AuthContext';
 import { useBusiness } from '../../context/BusinessContext';
+import { generateText } from '@rork-ai/toolkit-sdk';
+import type { Comercio } from '../../types';
 import * as Location from 'expo-location';
 import { File as ExpoFile } from 'expo-file-system';
 
@@ -47,6 +49,62 @@ const esAlucinacion = (texto: string): boolean => {
 const formatearDuracion = (ms: number): string => {
   const seg = Math.floor(ms / 1000);
   return `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}`;
+};
+
+// Normaliza para comparar sin mayúsculas ni acentos ("Panadería" = "panaderia").
+const normalizarParaBuscar = (texto: string): string =>
+  texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+const PALABRAS_IGNORAR = ['quiero', 'busco', 'buscar', 'necesito', 'una', 'un', 'unos', 'unas', 'el', 'la', 'los', 'las', 'de', 'del', 'en', 'cerca', 'ofertas', 'oferta', 'comercios', 'comercio', 'donde', 'hay'];
+
+/** Respaldo por texto: coincide si alguna palabra buscada aparece en nombre, rubro o subrubro. */
+const coincidePorTexto = (comercio: Comercio, busqueda: string): boolean => {
+  const textoComercio = normalizarParaBuscar(
+    `${comercio.nombre || ''} ${comercio.rubro || ''} ${comercio.subRubro || ''} ${comercio.tipo || ''}`
+  );
+  const tokens = normalizarParaBuscar(busqueda)
+    .split(/[^a-z0-9]+/)
+    .filter(t => t.length > 2 && !PALABRAS_IGNORAR.includes(t));
+  if (tokens.length === 0) return textoComercio.includes(normalizarParaBuscar(busqueda));
+  // Singular/plural: "panaderia" también matchea "panaderias" y viceversa.
+  return tokens.some(t => {
+    const singular = t.endsWith('es') && t.length > 4 ? t.slice(0, -2) : t.endsWith('s') ? t.slice(0, -1) : t;
+    return textoComercio.includes(t) || textoComercio.includes(singular) || textoComercio.includes(`${t}es`) || textoComercio.includes(`${t}s`);
+  });
+};
+
+/**
+ * Elige los comercios relacionados con la búsqueda, igual que la pantalla
+ * de resultados de Comercios: interpretación semántica con IA y, si falla,
+ * coincidencia por texto. Solo entran los que tienen ubicación (para el mapa).
+ */
+const seleccionarRelacionados = async (busqueda: string, disponibles: Comercio[]): Promise<Comercio[]> => {
+  try {
+    const prompt = `Analiza la siguiente búsqueda del usuario: "${busqueda}"
+
+Los comercios disponibles son:
+${disponibles.map((c, i) => `${i + 1}. ${c.nombre} - ${c.rubro} (${c.subRubro || ''})`).join('\n')}
+
+Devuelve SOLO los números de los comercios que coincidan semánticamente con la búsqueda.
+Por ejemplo, si busca "farmacia", incluye farmacias.
+Si busca "comida", incluye restaurantes, pizzerías, panaderías, etc.
+Si busca "ropa", incluye tiendas de ropa, boutiques, etc.
+
+Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguno" si no hay coincidencias.`;
+    const respuesta = await generateText(prompt);
+    if (!respuesta.toLowerCase().includes('ninguno')) {
+      const indices = respuesta.match(/\d+/g)?.map(n => parseInt(n, 10) - 1) || [];
+      const elegidos = indices.filter(i => i >= 0 && i < disponibles.length).map(i => disponibles[i]);
+      if (elegidos.length > 0) return [...new Set(elegidos)];
+    }
+  } catch (err) {
+    if (__DEV__) console.log('mapa_seleccion_ia_fallo', err);
+  }
+  return disponibles.filter(c => coincidePorTexto(c, busqueda));
 };
 
 // Convierte bytes a base64 sin depender de btoa (no siempre está en Hermes).
@@ -87,6 +145,7 @@ export default function ClientePerfil() {
 
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [isRecording, setIsRecording] = useState<boolean>(false);
+  const [abriendoMapa, setAbriendoMapa] = useState<boolean>(false);
   const [duracionMs, setDuracionMs] = useState<number>(0);
   const [vaACancelar, setVaACancelar] = useState<boolean>(false);
   const [avisoMic, setAvisoMic] = useState<string>('');
@@ -403,15 +462,41 @@ export default function ClientePerfil() {
   };
 
   const abrirMapaComerciosCercanos = async () => {
-    console.log('🗺️ Intentando abrir mapa con comercios cercanos');
-    console.log('📊 Total de comercios:', comercios.length);
-    
-    const comerciosConUbicacion = comercios.filter(c => c.ubicacion);
-    console.log('📍 Comercios con ubicación:', comerciosConUbicacion.length);
-    
+    if (abriendoMapa) return;
+    const textoBusqueda = searchQuery.trim();
+
+    if (__DEV__) console.log(`mapa_abrir busqueda="${textoBusqueda}" total=${comercios.length}`);
+
+    let comerciosConUbicacion = comercios.filter(c => c.ubicacion);
+
     if (comerciosConUbicacion.length === 0) {
       Alert.alert('Sin comercios', 'No hay comercios con ubicación registrada en el sistema');
       return;
+    }
+
+    // Si hay una palabra cargada (escrita o dictada por voz), el mapa muestra
+    // SOLO los comercios relacionados con esa búsqueda.
+    if (textoBusqueda) {
+      setAbriendoMapa(true);
+      try {
+        const relacionados = await seleccionarRelacionados(textoBusqueda, comerciosConUbicacion);
+        if (__DEV__) console.log(`mapa_relacionados encontrados=${relacionados.length} ${relacionados.map(c => c.nombre).join(', ')}`);
+        if (relacionados.length === 0) {
+          setAbriendoMapa(false);
+          Alert.alert(
+            'Sin resultados en el mapa',
+            `No encontramos comercios con ubicación relacionados con "${textoBusqueda}". Probá con otra palabra o borrá la búsqueda para ver todos los cercanos.`
+          );
+          return;
+        }
+        comerciosConUbicacion = relacionados;
+      } catch (err) {
+        if (__DEV__) console.log('mapa_seleccion_error', err);
+        setAbriendoMapa(false);
+        Alert.alert('Error', 'No se pudo buscar los comercios relacionados. Intentá de nuevo.');
+        return;
+      }
+      setAbriendoMapa(false);
     }
 
     try {
@@ -480,7 +565,7 @@ export default function ClientePerfil() {
 
       const url = `https://www.google.com/maps/search/?api=1&query=${centerLat},${centerLng}${markers}`;
       
-      console.log('✅ Abriendo mapa con los 20 comercios más cercanos');
+      console.log(textoBusqueda ? `✅ Abriendo mapa con comercios relacionados a "${textoBusqueda}"` : '✅ Abriendo mapa con los 20 comercios más cercanos');
       console.log('📍 Comercios en el mapa:', comerciosCercanos.map((c, i) => `${i + 1}. ${c.nombre}`).join(', '));
       
       Linking.openURL(url).catch(error => {
@@ -604,11 +689,22 @@ export default function ClientePerfil() {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.mapaButton}
+                style={[styles.mapaButton, abriendoMapa && styles.mapaButtonCargando]}
                 onPress={abrirMapaComerciosCercanos}
+                disabled={abriendoMapa}
               >
-                <Map size={18} color="#fff" />
-                <Text style={styles.mapaButtonText}>Ver Comercios en Mapa</Text>
+                {abriendoMapa ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Map size={18} color="#fff" />
+                )}
+                <Text style={styles.mapaButtonText} numberOfLines={1}>
+                  {abriendoMapa
+                    ? 'Buscando en el mapa...'
+                    : searchQuery.trim()
+                      ? `Ver en Mapa: ${searchQuery.trim()}`
+                      : 'Ver Comercios en Mapa'}
+                </Text>
               </TouchableOpacity>
             </View>
 
@@ -823,10 +919,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#1a2332',
     borderRadius: 12,
   },
+  mapaButtonCargando: {
+    opacity: 0.75,
+  },
   mapaButtonText: {
     fontSize: 16,
     color: '#fff',
     fontWeight: '600' as const,
+    flexShrink: 1,
   },
   searchBar: {
     flexDirection: 'row',
