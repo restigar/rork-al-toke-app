@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   StyleSheet,
   View,
@@ -24,6 +24,38 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useBusiness } from '../../context/BusinessContext';
 import * as Location from 'expo-location';
+import { File as ExpoFile } from 'expo-file-system';
+
+const TOOLKIT_URL = process.env.EXPO_PUBLIC_TOOLKIT_URL || 'https://toolkit.rork.com';
+const TOOLKIT_KEY = process.env.EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY || '';
+const MODELO_TRANSCRIPCION = 'microsoft/mai-transcribe-2';
+
+// Convierte bytes a base64 sin depender de btoa (no siempre está en Hermes).
+const bytesABase64 = (bytes: Uint8Array): string => {
+  const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let resultado = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i];
+    const b = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const c = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    resultado += alfabeto[a >> 2];
+    resultado += alfabeto[((a & 3) << 4) | (b >> 4)];
+    resultado += i + 1 < bytes.length ? alfabeto[((b & 15) << 2) | (c >> 6)] : '=';
+    resultado += i + 2 < bytes.length ? alfabeto[c & 63] : '=';
+  }
+  return resultado;
+};
+
+const mediaTypeDesdeUri = (uri: string): string => {
+  const ext = uri.split('.').pop()?.toLowerCase().split('?')[0] || '';
+  switch (ext) {
+    case 'wav': return 'audio/wav';
+    case 'mp3': return 'audio/mpeg';
+    case 'caf': return 'audio/x-caf';
+    case '3gp': return 'audio/3gpp';
+    default: return 'audio/mp4'; // m4a / mp4 (lo que graba expo-audio)
+  }
+};
 
 
 export default function ClientePerfil() {
@@ -36,6 +68,15 @@ export default function ClientePerfil() {
 
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [isRecording, setIsRecording] = useState<boolean>(false);
+  const recordingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isRecordingRef = useRef<boolean>(false);
+
+  // Si se corta la pantalla mientras graba, frenamos la grabación.
+  useEffect(() => {
+    return () => {
+      if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
+    };
+  }, []);
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
@@ -83,10 +124,15 @@ export default function ClientePerfil() {
         });
       }
 
-      console.log('Iniciando grabación...');
       audioRecorder.record();
+      isRecordingRef.current = true;
       setIsRecording(true);
-      console.log('Grabación iniciada');
+
+      // Corte automático a los 20 segundos para no grabar de más.
+      if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
+      recordingTimeoutRef.current = setTimeout(() => {
+        if (isRecordingRef.current) stopRecording();
+      }, 20000);
     } catch (err) {
       console.error('Error al iniciar grabación:', err);
       Alert.alert('Error', 'No se pudo iniciar la grabación');
@@ -97,7 +143,11 @@ export default function ClientePerfil() {
     try {
       if (!isRecording) return;
 
-      console.log('Deteniendo grabación...');
+      if (recordingTimeoutRef.current) {
+        clearTimeout(recordingTimeoutRef.current);
+        recordingTimeoutRef.current = null;
+      }
+
       await audioRecorder.stop();
 
       if (Platform.OS !== 'web') {
@@ -107,70 +157,82 @@ export default function ClientePerfil() {
       }
 
       const uri = audioRecorder.uri;
+      isRecordingRef.current = false;
       setIsRecording(false);
-      console.log('Grabación detenida, URI:', uri);
 
       if (uri) {
         await transcribeAudio(uri);
+      } else {
+        Alert.alert('Sin audio', 'No se pudo grabar tu voz. Intentá de nuevo.');
       }
     } catch (err) {
       console.error('Error al detener grabación:', err);
       Alert.alert('Error', 'No se pudo detener la grabación');
+      isRecordingRef.current = false;
       setIsRecording(false);
     }
   };
 
   const transcribeAudio = async (uri: string) => {
     try {
-      console.log('Transcribiendo audio...');
       setIsSearching(true);
 
-      const formData = new FormData();
-      const uriParts = uri.split('.');
-      const fileType = uriParts[uriParts.length - 1];
-
+      // Leemos el audio grabado y lo enviamos en base64 al servicio de
+      // transcripción (ruta actual del gateway de IA de la app).
+      let audioBase64: string;
       if (Platform.OS === 'web') {
-        const response = await fetch(uri);
-        const blob = await response.blob();
-        formData.append('audio', blob, `recording.${fileType}`);
+        const respuesta = await fetch(uri);
+        const buffer = await respuesta.arrayBuffer();
+        audioBase64 = bytesABase64(new Uint8Array(buffer));
       } else {
-        const audioFile: any = {
-          uri,
-          name: `recording.${fileType}`,
-          type: `audio/${fileType}`,
-        };
-        formData.append('audio', audioFile);
+        const buffer = await new ExpoFile(uri).arrayBuffer();
+        audioBase64 = bytesABase64(new Uint8Array(buffer));
       }
 
-      const response = await fetch('https://toolkit.rork.com/stt/transcribe/', {
+      if (!audioBase64) {
+        throw new Error('El audio quedó vacío');
+      }
+
+      const response = await fetch(`${TOOLKIT_URL}/v2/vercel/v4/ai/transcription-model`, {
         method: 'POST',
-        body: formData,
+        headers: {
+          Authorization: `Bearer ${TOOLKIT_KEY}`,
+          'Content-Type': 'application/json',
+          'ai-model-id': MODELO_TRANSCRIPCION,
+          'ai-gateway-protocol-version': '0.0.1',
+        },
+        body: JSON.stringify({
+          audio: audioBase64,
+          mediaType: mediaTypeDesdeUri(uri),
+        }),
       });
 
       if (!response.ok) {
-        throw new Error('Error en la transcripción');
+        throw new Error(`Error en la transcripción (${response.status})`);
       }
 
       const data = await response.json();
-      console.log('Transcripción:', data.text);
-      setSearchQuery(data.text);
+      const texto = (data.text || '').trim();
       setIsSearching(false);
-      
-      if (searchMode === 'ofertas') {
-        setTimeout(() => {
-          router.push({
-            pathname: "/cliente/buscar-ofertas" as any,
-            params: { q: data.text }
-          });
-        }, 300);
-      } else {
-        setTimeout(() => {
-          handleSearch();
-        }, 300);
+
+      if (!texto) {
+        Alert.alert('Sin resultados', 'No te escuché bien. Tocá el micrófono e intentá de nuevo.');
+        return;
       }
+
+      setSearchQuery(texto);
+
+      // Buscamos directo con el texto reconocido (sin esperar al estado).
+      setTimeout(() => {
+        if (searchMode === 'ofertas') {
+          router.push({ pathname: '/cliente/buscar-ofertas' as any, params: { q: texto } });
+        } else {
+          router.push({ pathname: '/cliente/buscar-comercios' as any, params: { q: texto } });
+        }
+      }, 300);
     } catch (err) {
       console.error('Error en transcripción:', err);
-      Alert.alert('Error', 'No se pudo transcribir el audio');
+      Alert.alert('Error', 'No se pudo transcribir el audio. Revisá tu conexión e intentá de nuevo.');
       setIsSearching(false);
     }
   };
@@ -410,7 +472,7 @@ export default function ClientePerfil() {
                 style={styles.searchInput}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder={`Buscar ${searchMode}...`}
+                placeholder={isRecording ? 'Escuchando... tocá el micrófono para buscar' : `Buscar ${searchMode}...`}
                 placeholderTextColor="#9ca3af"
               />
               <TouchableOpacity 
@@ -428,9 +490,14 @@ export default function ClientePerfil() {
               </TouchableOpacity>
             </View>
 
+            {isRecording && (
+              <Text style={styles.recordingHint}>🎙️ Te escucho... tocá el micrófono rojo cuando termines de hablar</Text>
+            )}
+
             {isSearching && (
               <View style={styles.loading}>
                 <ActivityIndicator size="large" color="#9dd9c1" />
+                <Text style={styles.loadingText}>Entendiendo tu voz...</Text>
               </View>
             )}
 
@@ -629,6 +696,18 @@ const styles = StyleSheet.create({
   loading: {
     padding: 40,
     alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 16,
+    color: '#6b7280',
+  },
+  recordingHint: {
+    textAlign: 'center',
+    fontSize: 15,
+    color: '#dc2626',
+    fontWeight: '600' as const,
+    marginBottom: 16,
   },
 
   logoutButtonText: {

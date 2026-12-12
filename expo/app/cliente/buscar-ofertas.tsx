@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, Href } from 'expo-router';
-import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store } from 'lucide-react-native';
+import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, CalendarDays } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
 import { generateText } from '@rork-ai/toolkit-sdk';
@@ -27,6 +27,29 @@ interface OfertaConDistancia extends Oferta {
 
 type OrdenType = 'distancia' | 'precio' | 'relevancia';
 type FiltroType = 'todos' | 'abiertos' | 'farmacias';
+type VigenciaFiltro = 'vigentes' | 'proximas';
+
+const formatearFechaHora = (valor?: string): string => {
+  if (!valor) return '';
+  const fecha = new Date(valor);
+  if (isNaN(fecha.getTime())) return '';
+  const fechaTexto = fecha.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const horaTexto = fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  return `${fechaTexto} ${horaTexto}`;
+};
+
+/** Vigente: ya empezó y todavía no terminó. */
+const esVigente = (o: Oferta): boolean => {
+  const ahora = new Date();
+  const inicio = o.vigenciaInicio ? new Date(o.vigenciaInicio) : null;
+  return new Date(o.vigenciaFin) > ahora && (!inicio || inicio <= ahora);
+};
+
+/** Próxima: todavía no llegó la fecha de inicio, pero termina a futuro. */
+const esProxima = (o: Oferta): boolean => {
+  const ahora = new Date();
+  return !!o.vigenciaInicio && new Date(o.vigenciaInicio) > ahora && new Date(o.vigenciaFin) > ahora;
+};
 
 export default function BuscarOfertas() {
   const router = useRouter();
@@ -43,6 +66,7 @@ export default function BuscarOfertas() {
   const [showOrdenMenu, setShowOrdenMenu] = useState<boolean>(false);
   const [showFiltroMenu, setShowFiltroMenu] = useState<boolean>(false);
   const [mostrandoTodas, setMostrandoTodas] = useState<boolean>(false);
+  const [vigenciaFiltro, setVigenciaFiltro] = useState<VigenciaFiltro>('vigentes');
 
   useEffect(() => {
     loadUserLocation();
@@ -56,9 +80,33 @@ export default function BuscarOfertas() {
     }
   }, [searchQuery, userLocation]);
 
-  useEffect(() => {
-    ordenarYFiltrarResultados();
-  }, [orden, filtro]);
+  // Resultados visibles: se calculan desde la base sin modificarla, así
+  // cambiar de pestaña, orden o filtro nunca pierde ofertas.
+  const resultadosVisibles = useMemo(() => {
+    let visibles = [...resultados].filter(o =>
+      vigenciaFiltro === 'vigentes' ? esVigente(o) : esProxima(o)
+    );
+
+    if (filtro === 'abiertos') {
+      visibles = visibles.filter(o => o.estaAbierto === true);
+    } else if (filtro === 'farmacias') {
+      visibles = visibles.filter(o => o.comercio?.rubro?.toLowerCase().includes('farmacia'));
+    }
+
+    visibles.sort((a, b) => {
+      if (orden === 'distancia' && a.distancia !== undefined && b.distancia !== undefined) {
+        return a.distancia - b.distancia;
+      } else if (orden === 'precio') {
+        return a.precio - b.precio;
+      }
+      return 0;
+    });
+
+    return visibles;
+  }, [resultados, vigenciaFiltro, filtro, orden]);
+
+  const cantidadVigentes = useMemo(() => resultados.filter(esVigente).length, [resultados]);
+  const cantidadProximas = useMemo(() => resultados.filter(esProxima).length, [resultados]);
 
   const loadUserLocation = async () => {
     try {
@@ -146,7 +194,7 @@ export default function BuscarOfertas() {
     });
   };
 
-  /** Todas las ofertas vigentes: las activas y las que aún no empezaron. */
+  /** Todas las ofertas que todavía no vencieron: vigentes + próximas (las separa la pestaña). */
   const obtenerVigentes = (): Oferta[] => {
     const ahora = new Date();
     return ofertas.filter(o => new Date(o.vigenciaFin) > ahora);
@@ -219,27 +267,6 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
     }
   };
 
-  const ordenarYFiltrarResultados = () => {
-    let filtrados = [...resultados];
-
-    if (filtro === 'abiertos') {
-      filtrados = filtrados.filter(o => o.estaAbierto === true);
-    } else if (filtro === 'farmacias') {
-      filtrados = filtrados.filter(o => o.comercio?.rubro?.toLowerCase().includes('farmacia'));
-    }
-
-    filtrados.sort((a, b) => {
-      if (orden === 'distancia' && a.distancia !== undefined && b.distancia !== undefined) {
-        return a.distancia - b.distancia;
-      } else if (orden === 'precio') {
-        return a.precio - b.precio;
-      }
-      return 0;
-    });
-
-    setResultados(filtrados);
-  };
-
   const abrirMapa = (oferta: OfertaConDistancia) => {
     if (!oferta.comercio?.ubicacion) return;
 
@@ -269,6 +296,25 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
           <Text style={styles.headerTitle}>{searchQuery ? `Resultados: "${searchQuery}"` : 'Ofertas disponibles'}</Text>
         </View>
 
+        <View style={styles.vigenciaTabs}>
+          <TouchableOpacity
+            style={[styles.vigenciaTab, vigenciaFiltro === 'vigentes' && styles.vigenciaTabActiva]}
+            onPress={() => setVigenciaFiltro('vigentes')}
+          >
+            <Text style={[styles.vigenciaTabText, vigenciaFiltro === 'vigentes' && styles.vigenciaTabTextActiva]}>
+              Ofertas vigentes ({cantidadVigentes})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.vigenciaTab, vigenciaFiltro === 'proximas' && styles.vigenciaTabActiva]}
+            onPress={() => setVigenciaFiltro('proximas')}
+          >
+            <Text style={[styles.vigenciaTabText, vigenciaFiltro === 'proximas' && styles.vigenciaTabTextActiva]}>
+              Próximas ({cantidadProximas})
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.controls}>
           <TouchableOpacity 
             style={styles.controlButton}
@@ -289,7 +335,7 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
 
         {mostrandoTodas && searchQuery ? (
           <Text style={styles.sinCoincidenciasText}>
-            No encontramos coincidencias exactas para tu búsqueda. Te mostramos todas las ofertas vigentes.
+            No encontramos coincidencias exactas para tu búsqueda. Te mostramos todas las ofertas (vigentes y próximas).
           </Text>
         ) : null}
 
@@ -346,13 +392,19 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
           </View>
         ) : (
           <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-            {resultados.length === 0 ? (
+            {resultadosVisibles.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>No se encontraron ofertas para &quot;{searchQuery}&quot;</Text>
+                <Text style={styles.emptyText}>
+                  {resultados.length === 0
+                    ? `No se encontraron ofertas para "${searchQuery}"`
+                    : vigenciaFiltro === 'vigentes'
+                      ? 'No hay ofertas vigentes con esta búsqueda. Probá la pestaña "Próximas".'
+                      : 'No hay ofertas próximas con esta búsqueda.'}
+                </Text>
               </View>
             ) : (
               <View style={styles.resultados}>
-                {resultados.map((oferta, index) => (
+                {resultadosVisibles.map((oferta) => (
                   <View key={oferta.id} style={styles.ofertaCard}>
                     {oferta.imagenUrl && (
                       <OfertaMedia uri={oferta.imagenUrl} style={styles.ofertaImagen} />
@@ -390,12 +442,25 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
                             </View>
                           )}
                           
+                          {esProxima(oferta) && (
+                            <View style={styles.proximaChip}>
+                              <Text style={styles.proximaText}>Próxima</Text>
+                            </View>
+                          )}
+
                           {oferta.comercio?.rubro?.toLowerCase().includes('farmacia') && oferta.estaDeTurno && (
                             <View style={styles.turnoChip}>
                               <Text style={styles.turnoText}>De turno</Text>
                             </View>
                           )}
                         </View>
+                      </View>
+
+                      <View style={styles.vigenciaInfo}>
+                        <CalendarDays size={16} color="#6b7280" />
+                        <Text style={styles.vigenciaInfoText}>
+                          {`Vigente desde el ${formatearFechaHora(oferta.vigenciaInicio)} hasta el ${formatearFechaHora(oferta.vigenciaFin)}`}
+                        </Text>
                       </View>
 
                       <View style={styles.botonesRow}>
@@ -452,6 +517,60 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
     color: '#111',
     flex: 1,
+  },
+  vigenciaTabs: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    gap: 12,
+    backgroundColor: '#fff',
+  },
+  vigenciaTab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: '#d1d5db',
+    alignItems: 'center',
+  },
+  vigenciaTabActiva: {
+    backgroundColor: '#1a2332',
+    borderColor: '#1a2332',
+  },
+  vigenciaTabText: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#6b7280',
+  },
+  vigenciaTabTextActiva: {
+    color: '#fff',
+  },
+  proximaChip: {
+    backgroundColor: '#dbeafe',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+  },
+  proximaText: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: '#2563eb',
+  },
+  vigenciaInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#f3f4f6',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    marginBottom: 12,
+  },
+  vigenciaInfoText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#374151',
+    fontWeight: '500' as const,
   },
   controls: {
     flexDirection: 'row',
