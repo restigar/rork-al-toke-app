@@ -143,7 +143,7 @@ export default function OfertasDelDia() {
               style={[
                 styles.dayCell,
                 day === null && styles.emptyDayCell,
-                day && isSelectedDay(day) && styles.selectedDayCell,
+                day !== null && isSelectedDay(day) && styles.selectedDayCell,
               ]}
               onPress={() => day && handleDateSelect(day)}
               disabled={day === null}
