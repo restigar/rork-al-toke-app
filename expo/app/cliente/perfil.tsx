@@ -11,10 +11,13 @@ import {
   Image,
   Platform,
   Linking,
+  Animated,
+  PanResponder,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Search, Calendar, LogOut, Settings, Tag, Mic, MicOff, User, MessageCircle, Mail, Map } from 'lucide-react-native';
+import { Search, Calendar, LogOut, Settings, Tag, Mic, Trash2, ChevronLeft, User, MessageCircle, Mail, Map } from 'lucide-react-native';
 import {
   useAudioRecorder,
   RecordingPresets,
@@ -28,7 +31,23 @@ import { File as ExpoFile } from 'expo-file-system';
 
 const TOOLKIT_URL = process.env.EXPO_PUBLIC_TOOLKIT_URL || 'https://toolkit.rork.com';
 const TOOLKIT_KEY = process.env.EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY || '';
-const MODELO_TRANSCRIPCION = 'microsoft/mai-transcribe-2';
+// Probados con el audio que graba el celular (m4a): el primero es el principal
+// y el segundo queda de respaldo si el primero falla.
+const MODELOS_TRANSCRIPCION = ['openai/gpt-4o-mini-transcribe', 'openai/whisper-1'];
+const DURACION_MINIMA_MS = 700;
+const DURACION_MAXIMA_MS = 30000;
+const UMBRAL_CANCELAR_PX = 90;
+
+// Frases que los modelos inventan cuando solo hay silencio o ruido.
+const esAlucinacion = (texto: string): boolean => {
+  const t = texto.toLowerCase();
+  return t.includes('amara.org') || t.includes('subtítulos') || t.includes('gracias por ver') || /^[\s.…,!?¡¿-]*$/.test(t);
+};
+
+const formatearDuracion = (ms: number): string => {
+  const seg = Math.floor(ms / 1000);
+  return `${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, '0')}`;
+};
 
 // Convierte bytes a base64 sin depender de btoa (no siempre está en Hermes).
 const bytesABase64 = (bytes: Uint8Array): string => {
@@ -68,17 +87,45 @@ export default function ClientePerfil() {
 
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [isRecording, setIsRecording] = useState<boolean>(false);
-  const recordingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isRecordingRef = useRef<boolean>(false);
+  const [duracionMs, setDuracionMs] = useState<number>(0);
+  const [vaACancelar, setVaACancelar] = useState<boolean>(false);
+  const [avisoMic, setAvisoMic] = useState<string>('');
 
-  // Si se corta la pantalla mientras graba, frenamos la grabación.
+  // Refs: el gesto de mantener presionado corre fuera del ciclo de render.
+  const presionadoRef = useRef<boolean>(false);
+  const grabandoRef = useRef<boolean>(false);
+  const inicioRef = useRef<Promise<boolean> | null>(null);
+  const inicioMsRef = useRef<number>(0);
+  const cancelarRef = useRef<boolean>(false);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const searchModeRef = useRef<'ofertas' | 'comercios'>('ofertas');
+  searchModeRef.current = searchMode;
+
+  const pulso = useRef(new Animated.Value(1)).current;
+  const arrastreX = useRef(new Animated.Value(0)).current;
+
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+
   useEffect(() => {
     return () => {
-      if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
+      if (timerRef.current) clearInterval(timerRef.current);
     };
   }, []);
 
-  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  useEffect(() => {
+    if (!isRecording) {
+      pulso.setValue(1);
+      return;
+    }
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulso, { toValue: 0.25, duration: 550, useNativeDriver: true }),
+        Animated.timing(pulso, { toValue: 1, duration: 550, useNativeDriver: true }),
+      ])
+    );
+    anim.start();
+    return () => anim.stop();
+  }, [isRecording, pulso]);
 
   const firstName = user?.name?.split(' ')[0] || user?.name || 'Usuario';
 
@@ -107,71 +154,149 @@ export default function ClientePerfil() {
     }
   };
 
-  const startRecording = async () => {
-    try {
-      console.log('Solicitando permisos de grabación...');
-      const permission = await requestRecordingPermissionsAsync();
+  const vibrar = (tipo: 'inicio' | 'fin' | 'cancelar') => {
+    if (Platform.OS === 'web') return;
+    if (tipo === 'cancelar') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+    } else {
+      Haptics.impactAsync(tipo === 'inicio' ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+  };
 
-      if (!permission.granted) {
-        Alert.alert('Permiso denegado', 'Se necesita permiso para grabar audio');
-        return;
+  const limpiarTimer = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  /** Pide permiso, prepara el grabador y arranca. Devuelve true si quedó grabando. */
+  const iniciarGrabacion = async (): Promise<boolean> => {
+    try {
+      const permiso = await requestRecordingPermissionsAsync();
+      if (!permiso.granted) {
+        Alert.alert(
+          'Permiso de micrófono',
+          'Para buscar con tu voz, permití el acceso al micrófono en los ajustes del celular.'
+        );
+        return false;
       }
+
+      // Si el usuario soltó mientras aparecía el cartel de permiso, no grabamos.
+      if (!presionadoRef.current) return false;
 
       if (Platform.OS !== 'web') {
-        await setAudioModeAsync({
-          allowsRecording: true,
-          playsInSilentMode: true,
-        });
+        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       }
 
+      // Clave en Android: sin preparar, record() no guarda audio.
+      await audioRecorder.prepareToRecordAsync();
       audioRecorder.record();
-      isRecordingRef.current = true;
-      setIsRecording(true);
 
-      // Corte automático a los 20 segundos para no grabar de más.
-      if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
-      recordingTimeoutRef.current = setTimeout(() => {
-        if (isRecordingRef.current) stopRecording();
-      }, 20000);
+      grabandoRef.current = true;
+      inicioMsRef.current = Date.now();
+      setDuracionMs(0);
+      setIsRecording(true);
+      vibrar('inicio');
+      if (__DEV__) console.log('voz_grabando');
+
+      limpiarTimer();
+      timerRef.current = setInterval(() => {
+        const transcurrido = Date.now() - inicioMsRef.current;
+        setDuracionMs(transcurrido);
+        if (transcurrido >= DURACION_MAXIMA_MS) {
+          presionadoRef.current = false;
+          finalizarGrabacion();
+        }
+      }, 200);
+      return true;
     } catch (err) {
       console.error('Error al iniciar grabación:', err);
-      Alert.alert('Error', 'No se pudo iniciar la grabación');
+      Alert.alert('Error', 'No se pudo usar el micrófono. Intentá de nuevo.');
+      return false;
     }
   };
 
-  const stopRecording = async () => {
+  /** Corta la grabación y, si no se canceló ni fue muy corta, la transcribe. */
+  const finalizarGrabacion = async () => {
+    const arranco = inicioRef.current ? await inicioRef.current : false;
+    inicioRef.current = null;
+    if (!arranco || !grabandoRef.current) return;
+
+    grabandoRef.current = false;
+    limpiarTimer();
+    const duracion = Date.now() - inicioMsRef.current;
+    const cancelado = cancelarRef.current;
+
+    setIsRecording(false);
+    setVaACancelar(false);
+    arrastreX.setValue(0);
+
     try {
-      if (!isRecording) return;
-
-      if (recordingTimeoutRef.current) {
-        clearTimeout(recordingTimeoutRef.current);
-        recordingTimeoutRef.current = null;
-      }
-
       await audioRecorder.stop();
-
-      if (Platform.OS !== 'web') {
-        await setAudioModeAsync({
-          allowsRecording: false,
-        });
-      }
-
-      const uri = audioRecorder.uri;
-      isRecordingRef.current = false;
-      setIsRecording(false);
-
-      if (uri) {
-        await transcribeAudio(uri);
-      } else {
-        Alert.alert('Sin audio', 'No se pudo grabar tu voz. Intentá de nuevo.');
-      }
     } catch (err) {
       console.error('Error al detener grabación:', err);
-      Alert.alert('Error', 'No se pudo detener la grabación');
-      isRecordingRef.current = false;
-      setIsRecording(false);
     }
+    if (Platform.OS !== 'web') {
+      setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+    }
+
+    if (cancelado) {
+      vibrar('cancelar');
+      setAvisoMic('Grabación cancelada');
+      return;
+    }
+    if (duracion < DURACION_MINIMA_MS) {
+      setAvisoMic('Mantené presionado el micrófono mientras hablás');
+      return;
+    }
+
+    vibrar('fin');
+    const uri = audioRecorder.uri;
+    if (__DEV__) console.log(`voz_grabada duracion=${duracion} uri=${uri}`);
+    if (!uri) {
+      Alert.alert('Sin audio', 'No se pudo grabar tu voz. Intentá de nuevo.');
+      return;
+    }
+    await transcribeAudio(uri);
   };
+
+  // Gesto estilo WhatsApp: mantener para grabar, soltar para buscar,
+  // deslizar a la izquierda para cancelar.
+  const micResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        presionadoRef.current = true;
+        cancelarRef.current = false;
+        setAvisoMic('');
+        setVaACancelar(false);
+        arrastreX.setValue(0);
+        inicioRef.current = iniciarGrabacion();
+      },
+      onPanResponderMove: (_e, gesto) => {
+        const dx = Math.min(0, gesto.dx);
+        arrastreX.setValue(Math.max(dx, -UMBRAL_CANCELAR_PX * 1.4));
+        const cancelar = dx < -UMBRAL_CANCELAR_PX;
+        if (cancelar !== cancelarRef.current) {
+          cancelarRef.current = cancelar;
+          setVaACancelar(cancelar);
+          if (cancelar) vibrar('cancelar');
+        }
+      },
+      onPanResponderRelease: () => {
+        presionadoRef.current = false;
+        finalizarGrabacion();
+      },
+      onPanResponderTerminate: () => {
+        presionadoRef.current = false;
+        cancelarRef.current = true;
+        finalizarGrabacion();
+      },
+    })
+  ).current;
 
   const transcribeAudio = async (uri: string) => {
     try {
@@ -193,30 +318,58 @@ export default function ClientePerfil() {
         throw new Error('El audio quedó vacío');
       }
 
-      const response = await fetch(`${TOOLKIT_URL}/v2/vercel/v4/ai/transcription-model`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${TOOLKIT_KEY}`,
-          'Content-Type': 'application/json',
-          'ai-model-id': MODELO_TRANSCRIPCION,
-          'ai-gateway-protocol-version': '0.0.1',
+      const cuerpo = JSON.stringify({
+        audio: audioBase64,
+        mediaType: mediaTypeDesdeUri(uri),
+        providerOptions: {
+          openai: {
+            language: 'es',
+            prompt: 'Búsqueda de ofertas y comercios en Argentina: productos, rubros, farmacias, comidas.',
+          },
         },
-        body: JSON.stringify({
-          audio: audioBase64,
-          mediaType: mediaTypeDesdeUri(uri),
-        }),
       });
 
-      if (!response.ok) {
-        throw new Error(`Error en la transcripción (${response.status})`);
+      let texto = '';
+      let ultimoError: unknown = null;
+      for (const modelo of MODELOS_TRANSCRIPCION) {
+        try {
+          const response = await fetch(`${TOOLKIT_URL}/v2/vercel/v4/ai/transcription-model`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${TOOLKIT_KEY}`,
+              'Content-Type': 'application/json',
+              'ai-model-id': modelo,
+              'ai-gateway-protocol-version': '0.0.1',
+            },
+            body: cuerpo,
+          });
+          if (!response.ok) {
+            const detalle = await response.text().catch(() => '');
+            if (__DEV__) console.log(`voz_error modelo=${modelo} status=${response.status} ${detalle.slice(0, 200)}`);
+            // Sin saldo o sin autorización: otro modelo no lo arregla.
+            if (response.status === 401 || response.status === 402) {
+              throw new Error(`Transcripción no disponible (${response.status})`);
+            }
+            ultimoError = new Error(`Error en la transcripción (${response.status})`);
+            continue;
+          }
+          const data = await response.json();
+          texto = String(data.text || '').trim();
+          ultimoError = null;
+          if (__DEV__) console.log(`voz_transcripta modelo=${modelo} texto="${texto}"`);
+          break;
+        } catch (e) {
+          ultimoError = e;
+          if (e instanceof Error && e.message.startsWith('Transcripción no disponible')) break;
+        }
       }
+      if (ultimoError) throw ultimoError;
 
-      const data = await response.json();
-      const texto = (data.text || '').trim();
+      texto = texto.replace(/[.。]+$/, '').trim();
       setIsSearching(false);
 
-      if (!texto) {
-        Alert.alert('Sin resultados', 'No te escuché bien. Tocá el micrófono e intentá de nuevo.');
+      if (!texto || esAlucinacion(texto)) {
+        setAvisoMic('No te escuché bien. Mantené el micrófono y hablá cerca del celular.');
         return;
       }
 
@@ -224,7 +377,7 @@ export default function ClientePerfil() {
 
       // Buscamos directo con el texto reconocido (sin esperar al estado).
       setTimeout(() => {
-        if (searchMode === 'ofertas') {
+        if (searchModeRef.current === 'ofertas') {
           router.push({ pathname: '/cliente/buscar-ofertas' as any, params: { q: texto } });
         } else {
           router.push({ pathname: '/cliente/buscar-comercios' as any, params: { q: texto } });
@@ -234,14 +387,6 @@ export default function ClientePerfil() {
       console.error('Error en transcripción:', err);
       Alert.alert('Error', 'No se pudo transcribir el audio. Revisá tu conexión e intentá de nuevo.');
       setIsSearching(false);
-    }
-  };
-
-  const handleVoiceButton = () => {
-    if (isRecording) {
-      stopRecording();
-    } else {
-      startRecording();
     }
   };
 
@@ -468,30 +613,54 @@ export default function ClientePerfil() {
             </View>
 
             <View style={styles.searchBar}>
-              <TextInput
-                style={styles.searchInput}
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder={isRecording ? 'Escuchando... tocá el micrófono para buscar' : `Buscar ${searchMode}...`}
-                placeholderTextColor="#9ca3af"
-              />
-              <TouchableOpacity 
-                style={[styles.voiceButton, isRecording && styles.voiceButtonActive]} 
-                onPress={handleVoiceButton}
+              {isRecording ? (
+                <View style={[styles.recordingBar, vaACancelar && styles.recordingBarCancel]}>
+                  <Animated.View style={[styles.recordingDot, { opacity: pulso }]} />
+                  <Text style={styles.recordingTime}>{formatearDuracion(duracionMs)}</Text>
+                  <Animated.View style={[styles.slideCancel, { transform: [{ translateX: arrastreX }] }]}>
+                    {vaACancelar ? (
+                      <>
+                        <Trash2 size={16} color="#dc2626" />
+                        <Text style={[styles.slideCancelText, { color: '#dc2626' }]}>Soltá para cancelar</Text>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronLeft size={16} color="#6b7280" />
+                        <Text style={styles.slideCancelText}>Deslizá para cancelar</Text>
+                      </>
+                    )}
+                  </Animated.View>
+                </View>
+              ) : (
+                <TextInput
+                  style={styles.searchInput}
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder={`Buscar ${searchMode}...`}
+                  placeholderTextColor="#9ca3af"
+                  returnKeyType="search"
+                  onSubmitEditing={handleSearch}
+                />
+              )}
+              <View
+                {...micResponder.panHandlers}
+                style={[styles.voiceButton, isRecording && styles.voiceButtonActive]}
+                accessibilityRole="button"
+                accessibilityLabel="Mantener presionado para buscar con la voz"
               >
-                {isRecording ? (
-                  <MicOff size={24} color="#fff" />
-                ) : (
-                  <Mic size={24} color="#fff" />
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.searchButton} onPress={handleSearch}>
-                <Search size={24} color="#fff" />
-              </TouchableOpacity>
+                <Mic size={isRecording ? 28 : 24} color="#fff" />
+              </View>
+              {!isRecording && (
+                <TouchableOpacity style={styles.searchButton} onPress={handleSearch}>
+                  <Search size={24} color="#fff" />
+                </TouchableOpacity>
+              )}
             </View>
 
-            {isRecording && (
-              <Text style={styles.recordingHint}>🎙️ Te escucho... tocá el micrófono rojo cuando termines de hablar</Text>
+            {!isRecording && !isSearching && (
+              <Text style={[styles.micHint, avisoMic ? styles.micHintAviso : null]}>
+                {avisoMic || '🎙️ Mantené presionado el micrófono para buscar con tu voz'}
+              </Text>
             )}
 
             {isSearching && (
@@ -684,6 +853,8 @@ const styles = StyleSheet.create({
   },
   voiceButtonActive: {
     backgroundColor: '#ef4444',
+    transform: [{ scale: 1.15 }],
+    borderRadius: 28,
   },
   searchButton: {
     backgroundColor: '#9dd9c1',
@@ -702,12 +873,55 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#6b7280',
   },
-  recordingHint: {
+  micHint: {
     textAlign: 'center',
-    fontSize: 15,
+    fontSize: 13,
+    color: '#6b7280',
+    marginBottom: 16,
+  },
+  micHintAviso: {
     color: '#dc2626',
     fontWeight: '600' as const,
-    marginBottom: 16,
+  },
+  recordingBar: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    paddingHorizontal: 14,
+    minHeight: 52,
+    gap: 8,
+    overflow: 'hidden',
+  },
+  recordingBarCancel: {
+    backgroundColor: '#fef2f2',
+    borderColor: '#dc2626',
+  },
+  recordingDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#dc2626',
+  },
+  recordingTime: {
+    fontSize: 16,
+    fontWeight: '600' as const,
+    color: '#1a2332',
+    fontVariant: ['tabular-nums'],
+  },
+  slideCancel: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 2,
+  },
+  slideCancelText: {
+    fontSize: 13,
+    color: '#6b7280',
   },
 
   logoutButtonText: {
