@@ -1,0 +1,83 @@
+PROMPT PARA DISEÑAR LA PÁGINA WEB DE AL TOKE
+
+Actuá como un diseñador y desarrollador web senior. Creá una landing page completa, responsive y con código real, para la app "Al Toke". La estructura y la experiencia de usuario deben ser familiares y fáciles de usar, similares en layout a la home de PedidosYa Argentina (buscador protagonista, categorías, tarjetas de ofertas y comercios, mapa, sección "sumá tu negocio"), PERO con la identidad, los contenidos y las funciones propias de Al Toke. No uses la marca, el logo ni el color rojo de PedidosYa.
+
+QUÉ ES AL TOKE
+Al Toke es una app argentina (en español rioplatense, con voseo) para descubrir ofertas y comercios locales de la ciudad. NO es una app de delivery ni de e-commerce: no hay carrito, no hay pedidos online y no se paga nada dentro de la app. Su función es conectar vecinos con comercios cercanos que publican ofertas con fecha de vigencia. El contacto con el comercio es por WhatsApp o yendo al local ("Cómo llegar" abre el mapa).
+
+IDENTIDAD VISUAL (obligatoria)
+- Color dominante: azul noche #1A2332 (encabezados, botones principales, footer).
+- Color de acento: verde menta #9DD9C1 (botones de acción, precios, chips, secciones destacadas).
+- Fondo: blanco con secciones alternadas en gris muy claro #F7F8FA. Texto: gris oscuro #1F2937.
+- Nada de degradados violetas/azules ni estética "tech" genérica. Estilo limpio, amable, de barrio, con tarjetas redondeadas (radio 16–24px), sombras suaves y mucho aire.
+- Tipografía sans-serif moderna y legible (tipo Inter o Plus Jakarta Sans). Titulares grandes y cortos.
+- Mobile-first: la mayoría de los visitantes entran desde el celular. En mobile, las ofertas se muestran en carrusel horizontal deslizable y hay una barra inferior fija con botones "Ofertas" y "WhatsApp".
+
+ESTRUCTURA DE LA PÁGINA
+
+1) Header fijo
+- Logo "Al Toke" a la izquierda (texto + ícono simple de etiqueta/precio, en azul noche y menta).
+- Links: Ofertas, Comercios, Mapa, Para comercios, Contacto.
+- Botón verde menta "Sumá tu comercio" y botón outline "Descargar la app".
+- En mobile: menú hamburguesa simple.
+
+2) Hero con buscador (la sección más importante)
+- Titular claro, por ejemplo: "Todas las ofertas de tu ciudad, en un solo lugar."
+- Bajada: "Buscá por producto, rubro o comercio y encontrá las mejores promos cerca tuyo, con su vigencia y cómo llegar."
+- Buscador grande y protagonista (como el de PedidosYa): input con lupa, placeholder "¿Qué estás buscando hoy?", botón de micrófono (búsqueda por voz: mantener presionado para hablar, como WhatsApp) y botón menta "Buscar".
+- Accesos rápidos debajo del buscador: chips con búsquedas populares (Panadería, Farmacia de turno, Pizza 2x1, Heladería).
+- A la derecha (desktop) o debajo (mobile): mockup de celular mostrando la app con tarjetas de ofertas reales (foto, comercio, precio, vigencia).
+
+3) Categorías / rubros
+- Fila de tarjetas circulares o redondeadas con ícono y nombre: Gastronomía, Panaderías, Farmacias, Indumentaria, Carnicerías, Heladerías, Verdulerías, Servicios, Deportes, Otros.
+- Cada categoría filtra la grilla de comercios de abajo.
+
+4) Ofertas del Día
+- Carrusel horizontal de tarjetas de oferta: foto, título de la promo, nombre del comercio, precio destacado (tachado el precio anterior), chip "HOY" y distancia.
+- Botón por tarjeta: "Más ofertas" y "Cómo llegar".
+- Los clientes pueden cargar su propia Oferta del Día (destacar este diferencial en un texto breve).
+
+5) Ofertas vigentes y Próximas (función clave de la app)
+- Dos pestañas grandes: "Ofertas vigentes" y "Próximas", con contador de resultados. Por defecto se muestra "Vigentes".
+- Cada tarjeta muestra obligatoriamente: foto o miniatura de video, título, comercio, rubro, distancia, estado Abierto/Cerrado, chip "Próxima" cuando aplica, y el texto de vigencia con ícono de calendario arriba de los botones: "Vigente desde el 12/12/2026 09:00 hasta el 20/12/2026 21:00".
+- Botones por tarjeta: "Más ofertas", "Cómo llegar" (abre Google Maps) y WhatsApp.
+- Datos de ejemplo realistas y argentinos (inventá 6–8): "2x1 en pizzas grandes", "Pan dulce artesanal -20%", "Farmacia de turno hasta las 08:00", "Helado gratis con tu compra", etc., con fechas cercanas.
+
+6) Mapa de comercios
+- Sección con un mapa interactivo (o su representación visual con pins) titulado "Comercios cerca tuyo".
+- Texto: "Si buscás una palabra, el mapa muestra solo los comercios relacionados con tu búsqueda."
+- Botón "Ver en el mapa" que abre Google Maps con los comercios filtrados.
+
+7) Cómo funciona (3 pasos simples, con íconos)
+- Para clientes: 1) Buscá (escribí o dictá por voz), 2) Compará ofertas vigentes y próximas, 3) Tocá "Cómo llegar" o escribile al comercio por WhatsApp.
+- Para comercios: 1) Creá tu cuenta, 2) Publicá tu oferta con foto o video (hasta 30 segundos) y su vigencia, 3) Aparecé en el mapa y en los resultados de tus vecinos.
+
+8) Sección para comercios ("Sumá tu comercio a Al Toke")
+- Beneficios en lista con checks: publicá ofertas con vigencia, salí en el mapa, botón directo a tu WhatsApp, horarios y turnos (ideal farmacias), perfil completo con redes sociales y ubicación.
+- Formulario simple de registro: nombre del comercio, rubro, WhatsApp, email y mensaje. Botón menta "Quiero sumarme". Al enviar, debe abrir WhatsApp al +54 9 3756 44-1056 con el mensaje armado (o mostrar confirmación).
+
+9) Descarga de la app
+- Banda azul noche con el logo, texto "Llevá Al Toke en el bolsillo", botones de App Store y Google Play (placeholders) y un QR ilustrativo.
+
+10) Preguntas frecuentes (acordeón)
+- ¿Al Toke hace envíos? No, es para descubrir ofertas locales; vas al comercio o le escribís por WhatsApp.
+- ¿Las ofertas tienen vencimiento? Sí, todas muestran desde cuándo y hasta cuándo están vigentes.
+- ¿Puedo buscar con la voz? Sí, mantené presionado el micrófono y hablá.
+- ¿Cómo publico mi comercio? Con el formulario de arriba o por WhatsApp.
+
+11) Footer azul noche
+- Logo, links de secciones, contacto: WhatsApp +54 9 3756 44-1056, email info@al-toke.com.
+- Redes sociales (placeholder), "Hecho en Argentina" y copyright con el año actual.
+
+REQUISITOS TÉCNICOS E INTERACTIVOS
+- El buscador debe funcionar con los datos de ejemplo: filtra ofertas y comercios por nombre, rubro y subrubro, sin distinguir mayúsculas ni acentos, y entiende sinónimos (ej.: "comida" incluye pizzerías y panaderías).
+- Las pestañas "Vigentes/Próximas", las categorías, el acordeón de FAQ y el menú mobile deben funcionar.
+- El botón de micrófono: si es posible usar Web Speech API, que reconozca voz en español y complete el buscador; si no, que simule el estado "grabando" con el gesto de mantener presionado.
+- Botones de WhatsApp: enlaces wa.me/5493756441056 con texto prearmado.
+- Botón "Cómo llegar": abre https://www.google.com/maps/search/?api=1&query=... con la dirección del comercio.
+- SEO en español de Argentina: title "Al Toke | Todas las ofertas de tu ciudad", meta description, textos con voseo ("buscá", "encontrá", "sumá").
+- Accesibilidad básica: contraste suficiente, etiquetas en inputs, foco visible, alt en imágenes.
+- Imágenes: fotos reales y cálidas de comida, panaderías, farmacias y comercios argentinos (nada de imágenes genéricas de oficina). Íconos estilo Lucide, sin emojis como íconos.
+
+ENTREGABLE
+Una página única completa y lista para usar, con hero + buscador funcional, categorías, Ofertas del Día, pestañas Vigentes/Próximas con fechas en cada tarjeta, mapa, sección para comercios con formulario, descarga de la app, FAQ y footer. Que se vea profesional, cálida y propia: familia de PedidosYa en la comodidad, pero 100% Al Toke en marca, colores y funciones.
