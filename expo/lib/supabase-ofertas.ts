@@ -123,17 +123,28 @@ export async function subirMediaOferta(uri: string, ownerId: string): Promise<st
   }
 }
 
+/** Id del usuario con sesión activa en Supabase (el que exigen las políticas RLS). */
+async function idSesionActual(): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  const id = data.session?.user?.id;
+  if (!id) {
+    throw new Error('Tu sesión venció. Cerrá sesión y volvé a ingresar para publicar.');
+  }
+  return id;
+}
+
 /** Guarda (crea o actualiza) una oferta de comercio. Devuelve la URL final de la media. */
 export async function guardarOfertaRemota(oferta: Oferta): Promise<string> {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase no está configurado.');
   }
 
-  const imagenUrl = await subirMediaOferta(oferta.imagenUrl ?? '', oferta.comercioId);
+  const uid = await idSesionActual();
+  const imagenUrl = await subirMediaOferta(oferta.imagenUrl ?? '', uid);
 
   const { error } = await supabase.from('ofertas').upsert({
     id: oferta.id,
-    comercio_id: oferta.comercioId,
+    comercio_id: uid,
     comercio_nombre: oferta.comercioNombre,
     titulo: oferta.titulo,
     descripcion: oferta.descripcion,
@@ -156,11 +167,12 @@ export async function guardarOfertaDiaRemota(oferta: OfertaDelDia): Promise<stri
     throw new Error('Supabase no está configurado.');
   }
 
-  const imagenUrl = await subirMediaOferta(oferta.imagenUrl ?? '', oferta.clienteId);
+  const uid = await idSesionActual();
+  const imagenUrl = await subirMediaOferta(oferta.imagenUrl ?? '', uid);
 
   const { error } = await supabase.from('ofertas_del_dia').upsert({
     id: oferta.id,
-    cliente_id: oferta.clienteId,
+    cliente_id: uid,
     cliente_nombre: oferta.clienteNombre,
     titulo: oferta.titulo,
     descripcion: oferta.descripcion,

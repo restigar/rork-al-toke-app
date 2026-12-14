@@ -45,7 +45,7 @@ export interface PerfilComercioDB {
 export type PerfilUsuario = PerfilClienteDB | PerfilComercioDB;
 
 /** Convierte una fila de `comercios` (snake_case) al formato de la app. */
-const mapearComercio = (fila: Record<string, any>): PerfilComercioDB => ({
+export const mapearComercio = (fila: Record<string, any>): PerfilComercioDB => ({
   id: fila.id,
   email: fila.email ?? '',
   name: fila.nombre ?? 'Comercio',
@@ -194,6 +194,25 @@ export const crearPerfilComercio = async (
   } catch (error: any) {
     console.error('❌ Error al crear perfil de comercio:', error?.message);
     return { success: false, error: error?.message ?? 'Error al crear perfil' };
+  }
+};
+
+/** Descarga los comercios activos (lectura pública). Null si falla. */
+export const cargarComerciosRemotos = async (): Promise<PerfilComercioDB[] | null> => {
+  try {
+    const { data, error } = await supabase
+      .from('comercios')
+      .select('*')
+      .eq('estado', 'Activo')
+      .limit(1000);
+    if (error) {
+      console.log('ℹ️ No se pudieron cargar los comercios de la nube:', error.message);
+      return null;
+    }
+    return (data ?? []).map(mapearComercio);
+  } catch (e: any) {
+    console.log('ℹ️ Error al cargar comercios:', e?.message);
+    return null;
   }
 };
 

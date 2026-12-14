@@ -9,6 +9,8 @@ import {
   guardarOfertaDiaRemota,
   eliminarOfertaRemota,
 } from '../lib/supabase-ofertas';
+import { cargarComerciosRemotos } from '../lib/supabase-db';
+import { supabase } from '../lib/supabase';
 
 const COMERCIOS_KEY = '@altoke_comercios';
 const OFERTAS_KEY = '@altoke_ofertas';
@@ -50,6 +52,7 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
 
       // Sincronizar con Supabase: la nube es la fuente de verdad,
       // así lo que publica un celular lo ven todos los demás.
+      let ofertasFinales: Oferta[] = ofertasJson ? JSON.parse(ofertasJson) : [];
       try {
         const remotas = await cargarOfertas();
         const remotasDia = await cargarOfertasDia();
@@ -105,6 +108,7 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
 
           const finales = Array.from(mapa.values());
           const finalesDia = Array.from(mapaDia.values());
+          ofertasFinales = finales;
           setOfertas(finales);
           setOfertasDia(finalesDia);
           await AsyncStorage.setItem(OFERTAS_KEY, JSON.stringify(finales));
@@ -113,6 +117,35 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
       } catch (error) {
         console.log('ℹ️ No se pudo sincronizar con Supabase (se usa la copia local):', error instanceof Error ? error.message : error);
       }
+
+      // Comercios: la nube es la fuente de verdad (así se ven los de otros celulares).
+      try {
+        const remotos = await cargarComerciosRemotos();
+        if (remotos !== null) {
+          const mapa = new Map<string, Comercio>();
+          for (const c of remotos) {
+            mapa.set(c.id, { ...c, numeroComercio: c.numeroComercio ?? '' } as Comercio);
+          }
+          // Comercios que publicaron ofertas pero no tienen perfil completo en la nube.
+          for (const o of ofertasFinales) {
+            if (o.comercioId && !mapa.has(o.comercioId)) {
+              mapa.set(o.comercioId, {
+                id: o.comercioId,
+                email: '',
+                name: o.comercioNombre,
+                nombre: o.comercioNombre,
+                type: 'comercio',
+                numeroComercio: '',
+              });
+            }
+          }
+          const lista = Array.from(mapa.values());
+          setComercios(lista);
+          await AsyncStorage.setItem(COMERCIOS_KEY, JSON.stringify(lista));
+        }
+      } catch (error) {
+        console.log('ℹ️ No se pudieron sincronizar los comercios:', error instanceof Error ? error.message : error);
+      }
     } catch (error) {
       console.error('Error loading business data:', error);
     }
@@ -120,6 +153,13 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
 
   useEffect(() => {
     loadData();
+    // Al iniciar sesión se vuelve a sincronizar (al abrir la app aún no había sesión).
+    const { data } = supabase.auth.onAuthStateChange((evento) => {
+      if (evento === 'SIGNED_IN') {
+        loadData();
+      }
+    });
+    return () => data.subscription.unsubscribe();
   }, [loadData]);
 
   const limpiarOfertasExpiradas = useCallback(async () => {
@@ -165,7 +205,7 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
     return comercios.find(c => c.id === id);
   }, [comercios]);
 
-  const saveOferta = useCallback(async (oferta: Oferta) => {
+  const saveOferta = useCallback(async (oferta: Oferta): Promise<string | null> => {
     const existingIndex = ofertas.findIndex(o => o.id === oferta.id);
     let updated: Oferta[];
     
@@ -182,7 +222,9 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
       await guardarOfertaRemota(oferta);
     } catch (error) {
       console.log('ℹ️ No se pudo sincronizar la oferta con Supabase:', error instanceof Error ? error.message : error);
+      return error instanceof Error ? error.message : 'No se pudo publicar en la nube.';
     }
+    return null;
   }, [ofertas]);
 
   const deleteOferta = useCallback(async (ofertaId: string) => {
@@ -231,7 +273,7 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
     return newNumber;
   }, [clienteCounter, comercioCounter]);
 
-  const saveOfertaDia = useCallback(async (oferta: OfertaDelDia) => {
+  const saveOfertaDia = useCallback(async (oferta: OfertaDelDia): Promise<string | null> => {
     const updated = [...ofertasDia.filter(o => o.id !== oferta.id), oferta];
     setOfertasDia(updated);
     await AsyncStorage.setItem(OFERTAS_DIA_KEY, JSON.stringify(updated));
@@ -239,7 +281,9 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
       await guardarOfertaDiaRemota(oferta);
     } catch (error) {
       console.log('ℹ️ No se pudo sincronizar la oferta del día con Supabase:', error instanceof Error ? error.message : error);
+      return error instanceof Error ? error.message : 'No se pudo publicar en la nube.';
     }
+    return null;
   }, [ofertasDia]);
 
   const getOfertasDiaByCliente = useCallback((clienteId: string): OfertaDelDia[] => {

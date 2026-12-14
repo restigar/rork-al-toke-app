@@ -87,12 +87,22 @@ export default function CargarOfertaDia() {
     };
 
     setGuardando(true);
+    let errorNube: string | null = null;
     try {
-      await saveOfertaDia(nuevaOferta);
+      errorNube = await saveOfertaDia(nuevaOferta);
     } finally {
       setGuardando(false);
     }
-    
+
+    if (errorNube) {
+      Alert.alert(
+        'Oferta guardada solo en tu celular',
+        `No se pudo publicar para que la vean los demás: ${errorNube}`,
+        [{ text: 'OK', onPress: () => router.back() }]
+      );
+      return;
+    }
+
     Alert.alert('Éxito', 'Oferta del día publicada correctamente', [
       { text: 'OK', onPress: () => router.back() },
     ]);

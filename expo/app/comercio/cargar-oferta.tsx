@@ -119,12 +119,22 @@ export default function CargarOferta() {
     console.log('Es activa ahora?', new Date() >= new Date(oferta.vigenciaInicio) && new Date() <= new Date(oferta.vigenciaFin));
 
     setGuardando(true);
+    let errorNube: string | null = null;
     try {
-      await saveOferta(oferta);
+      errorNube = await saveOferta(oferta);
     } finally {
       setGuardando(false);
     }
-    
+
+    if (errorNube) {
+      Alert.alert(
+        'Oferta guardada solo en tu celular',
+        `No se pudo publicar para que la vean los demás: ${errorNube}`,
+        [{ text: 'OK', onPress: () => router.back() }]
+      );
+      return;
+    }
+
     Alert.alert(
       'Éxito', 
       `${isEditMode ? 'Oferta actualizada' : 'Oferta publicada'} correctamente\n\nVigencia:\nDesde: ${fechaInicioConHorario.toLocaleString('es-AR')}\nHasta: ${fechaFinConHorario.toLocaleString('es-AR')}`,
