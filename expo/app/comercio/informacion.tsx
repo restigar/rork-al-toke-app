@@ -234,8 +234,18 @@ export default function InformacionComercio() {
       horarios,
     };
 
-    await saveComercio(updatedComercio);
+    const errorNube = await saveComercio(updatedComercio);
     await updateUser({ name: nombre });
+
+    if (errorNube) {
+      Alert.alert(
+        'Información guardada solo en tu celular',
+        `No se pudo publicar para que la vean los demás: ${errorNube}`,
+        [{ text: 'OK', onPress: () => router.push('/comercio/dashboard') }]
+      );
+      return;
+    }
+
     Alert.alert('Éxito', 'Información guardada correctamente');
     router.push('/comercio/dashboard');
   };

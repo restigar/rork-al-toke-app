@@ -89,12 +89,23 @@ export default function MarcarTurno() {
       updatedTurnos.push(newTurno);
     }
 
+    const hoy = new Date().toISOString().split('T')[0];
     const updatedComercio: Comercio = {
       ...comercio,
       turnos: updatedTurnos,
+      estaDeTurno: updatedTurnos.some(t => t.fecha === hoy),
     };
 
-    await saveComercio(updatedComercio);
+    const errorNube = await saveComercio(updatedComercio);
+
+    if (errorNube) {
+      Alert.alert(
+        'Turno guardado solo en tu celular',
+        `No se pudo publicar para que la vean los demás: ${errorNube}`
+      );
+      return;
+    }
+
     Alert.alert('Éxito', 'Turno guardado correctamente');
     router.back();
   };

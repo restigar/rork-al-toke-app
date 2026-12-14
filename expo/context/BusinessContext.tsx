@@ -9,7 +9,7 @@ import {
   guardarOfertaDiaRemota,
   eliminarOfertaRemota,
 } from '../lib/supabase-ofertas';
-import { cargarComerciosRemotos } from '../lib/supabase-db';
+import { cargarComerciosRemotos, guardarComercioRemoto } from '../lib/supabase-db';
 import { supabase } from '../lib/supabase';
 
 const COMERCIOS_KEY = '@altoke_comercios';
@@ -123,6 +123,12 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
         const remotos = await cargarComerciosRemotos();
         if (remotos !== null) {
           const mapa = new Map<string, Comercio>();
+          // Se conservan en la copia local los comercios que todavía no
+          // subieron a la nube (para no perder lo cargado en este celular).
+          const localesComercios: Comercio[] = comerciosJson ? JSON.parse(comerciosJson) : [];
+          for (const c of localesComercios) {
+            mapa.set(c.id, c);
+          }
           for (const c of remotos) {
             mapa.set(c.id, { ...c, numeroComercio: c.numeroComercio ?? '' } as Comercio);
           }
@@ -186,10 +192,10 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
     return () => clearInterval(interval);
   }, [limpiarOfertasExpiradas]);
 
-  const saveComercio = useCallback(async (comercio: Comercio) => {
+  const saveComercio = useCallback(async (comercio: Comercio): Promise<string | null> => {
     const existingIndex = comercios.findIndex(c => c.id === comercio.id);
     let updated: Comercio[];
-    
+
     if (existingIndex >= 0) {
       updated = [...comercios];
       updated[existingIndex] = comercio;
@@ -199,6 +205,19 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
 
     setComercios(updated);
     await AsyncStorage.setItem(COMERCIOS_KEY, JSON.stringify(updated));
+
+    try {
+      const fotoUrl = await guardarComercioRemoto(comercio);
+      if (fotoUrl && fotoUrl !== comercio.fotoPerfil) {
+        const conFoto = updated.map(c => (c.id === comercio.id ? { ...c, fotoPerfil: fotoUrl } : c));
+        setComercios(conFoto);
+        await AsyncStorage.setItem(COMERCIOS_KEY, JSON.stringify(conFoto));
+      }
+    } catch (error) {
+      console.log('ℹ️ No se pudo sincronizar el comercio con Supabase:', error instanceof Error ? error.message : error);
+      return error instanceof Error ? error.message : 'No se pudo guardar en la nube.';
+    }
+    return null;
   }, [comercios]);
 
   const getComercio = useCallback((id: string): Comercio | undefined => {

@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
-import type { DiaHorario } from '../types';
+import type { Comercio, DiaHorario, Turno } from '../types';
+import { subirFotoPerfil } from './supabase-uploads';
 
 /**
  * Módulo de base de datos sobre Supabase (reemplaza a Firestore).
@@ -38,6 +39,7 @@ export interface PerfilComercioDB {
   website?: string;
   ubicacion?: { latitud: number; longitud: number; calle: string; ciudad: string };
   horarios?: DiaHorario[];
+  turnos?: Turno[];
   estaDeTurno?: boolean;
   estado?: string;
 }
@@ -71,6 +73,7 @@ export const mapearComercio = (fila: Record<string, any>): PerfilComercioDB => (
         }
       : undefined,
   horarios: Array.isArray(fila.horarios) ? (fila.horarios as DiaHorario[]) : [],
+  turnos: Array.isArray(fila.turnos) ? (fila.turnos as Turno[]) : undefined,
   estaDeTurno: fila.esta_de_turno ?? false,
   estado: fila.estado ?? 'Activo',
 });
@@ -214,6 +217,62 @@ export const cargarComerciosRemotos = async (): Promise<PerfilComercioDB[] | nul
     console.log('ℹ️ Error al cargar comercios:', e?.message);
     return null;
   }
+};
+
+/**
+ * Guarda (crea o actualiza) el perfil público del comercio en Supabase,
+ * así lo que cargue un comercio lo ven todos los celulares.
+ * Sube el logo al bucket público si es un archivo local.
+ * Devuelve la URL final de la foto. Lanza Error si no hay sesión o si RLS rechaza.
+ */
+export const guardarComercioRemoto = async (comercio: Comercio): Promise<string> => {
+  const { data: sesion } = await supabase.auth.getSession();
+  const uid = sesion.session?.user?.id;
+  if (!uid) {
+    throw new Error('Tu sesión venció. Cerrá sesión y volvé a ingresar para guardar.');
+  }
+
+  const fotoUrl = await subirFotoPerfil(comercio.fotoPerfil ?? '', uid);
+
+  const fila: Record<string, unknown> = {
+    id: uid,
+    nombre: comercio.nombre || comercio.name,
+    email: comercio.email,
+  };
+  if (comercio.telefono !== undefined) fila.telefono = comercio.telefono || null;
+  if (comercio.tipo && ['Comercio', 'Servicio', 'Organización Pública'].includes(comercio.tipo)) {
+    fila.tipo = comercio.tipo;
+  }
+  if (comercio.rubro !== undefined) fila.rubro = comercio.rubro || null;
+  if (comercio.subRubro !== undefined) fila.sub_rubro = comercio.subRubro || null;
+  if (comercio.fotoPerfil !== undefined) fila.foto_perfil = fotoUrl || null;
+  if (comercio.facebook !== undefined) fila.facebook = comercio.facebook || null;
+  if (comercio.instagram !== undefined) fila.instagram = comercio.instagram || null;
+  if (comercio.website !== undefined) fila.website = comercio.website || null;
+  if (comercio.ubicacion !== undefined) {
+    fila.calle = comercio.ubicacion?.calle || null;
+    fila.ciudad = comercio.ubicacion?.ciudad || null;
+    fila.latitud = comercio.ubicacion?.latitud ?? null;
+    fila.longitud = comercio.ubicacion?.longitud ?? null;
+  }
+  if (comercio.horarios !== undefined) fila.horarios = comercio.horarios;
+  if (Array.isArray(comercio.turnos)) fila.turnos = comercio.turnos;
+
+  const hoy = new Date().toISOString().split('T')[0];
+  fila.esta_de_turno =
+    comercio.estaDeTurno ?? (comercio.turnos?.some((t) => t.fecha === hoy) ?? false);
+
+  let { error } = await supabase.from('comercios').upsert(fila);
+  if (error && /turnos/i.test(error.message) && 'turnos' in fila) {
+    // La columna turnos todavía no existe: reintentar sin ella (queda local).
+    console.log('ℹ️ Falta la columna turnos en comercios. Corré supabase/migracion-turnos-comercios.sql');
+    delete fila.turnos;
+    ({ error } = await supabase.from('comercios').upsert(fila));
+  }
+  if (error) {
+    throw new Error(error.message);
+  }
+  return fotoUrl;
 };
 
 /** Lee la configuración de versiones desde la tabla `app_config`. */
