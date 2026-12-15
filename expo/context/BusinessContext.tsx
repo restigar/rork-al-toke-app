@@ -1,6 +1,7 @@
 import createContextHook from '@nkzw/create-context-hook';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { AppState } from 'react-native';
 import type { Comercio, Oferta, OfertaDelDia } from '../types';
 import {
   cargarOfertas,
@@ -161,11 +162,20 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
     loadData();
     // Al iniciar sesión se vuelve a sincronizar (al abrir la app aún no había sesión).
     const { data } = supabase.auth.onAuthStateChange((evento) => {
-      if (evento === 'SIGNED_IN') {
+      if (evento === 'SIGNED_IN' || evento === 'INITIAL_SESSION') {
         loadData();
       }
     });
-    return () => data.subscription.unsubscribe();
+    // Refresco: al volver a la app y cada 60 s, para ver lo que publicaron otros celulares.
+    const appSub = AppState.addEventListener('change', (estado) => {
+      if (estado === 'active') loadData();
+    });
+    const intervalo = setInterval(() => { loadData(); }, 60000);
+    return () => {
+      data.subscription.unsubscribe();
+      appSub.remove();
+      clearInterval(intervalo);
+    };
   }, [loadData]);
 
   const limpiarOfertasExpiradas = useCallback(async () => {
@@ -349,5 +359,6 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
     getOfertasDiaActivas,
     canClienteAddOfertaDia,
     limpiarOfertasExpiradas,
-  }), [comercios, ofertas, ofertasDia, saveComercio, getComercio, saveOferta, deleteOferta, getOfertasByComercio, getOfertasActivas, getNextClienteNumber, getNextComercioNumber, saveOfertaDia, getOfertasDiaByCliente, getOfertasDiaActivas, canClienteAddOfertaDia, limpiarOfertasExpiradas]);
+    recargar: loadData,
+  }), [loadData, comercios, ofertas, ofertasDia, saveComercio, getComercio, saveOferta, deleteOferta, getOfertasByComercio, getOfertasActivas, getNextClienteNumber, getNextComercioNumber, saveOfertaDia, getOfertasDiaByCliente, getOfertasDiaActivas, canClienteAddOfertaDia, limpiarOfertasExpiradas]);
 });

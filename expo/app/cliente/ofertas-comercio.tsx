@@ -10,7 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, MapPin, Navigation, Clock, MessageCircle, Store } from 'lucide-react-native';
 import { useBusiness } from '../../context/BusinessContext';
 import type { Comercio, Oferta } from '../../types';
@@ -21,7 +21,8 @@ export default function OfertasComercio() {
   const params = useLocalSearchParams();
   const comercioId = params.id as string;
   
-  const { comercios, getOfertasByComercio } = useBusiness();
+  const { comercios, getOfertasByComercio, recargar } = useBusiness();
+  useFocusEffect(React.useCallback(() => { recargar(); }, [recargar]));
   
   const [comercio, setComercio] = useState<Comercio | null>(null);
   const [ofertas, setOfertas] = useState<Oferta[]>([]);

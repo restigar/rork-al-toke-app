@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, Modal, ActivityIndicator, Linking, Platform } from 'react-native';
 import { Calendar as CalendarIcon, X, ChevronLeft, ChevronRight, ArrowLeft, MapPin, MessageCircle, Navigation } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
 import type { OfertaDelDia } from '../../types';
@@ -9,7 +9,8 @@ import OfertaMedia from '../../components/OfertaMedia';
 
 export default function OfertasDelDia() {
   const router = useRouter();
-  const { ofertasDia } = useBusiness();
+  const { ofertasDia, recargar } = useBusiness();
+  useFocusEffect(React.useCallback(() => { recargar(); }, [recargar]));
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [showCalendar, setShowCalendar] = useState<boolean>(false);
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date());

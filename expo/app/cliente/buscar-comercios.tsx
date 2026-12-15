@@ -11,7 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, MessageCircle, Map as MapIcon } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
@@ -32,7 +32,8 @@ export default function BuscarComercios() {
   const searchQuery = (params.q as string) || '';
   const insets = useSafeAreaInsets();
   
-  const { comercios } = useBusiness();
+  const { comercios, recargar } = useBusiness();
+  useFocusEffect(React.useCallback(() => { recargar(); }, [recargar]));
   
   const [resultados, setResultados] = useState<ComercioConDistancia[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);

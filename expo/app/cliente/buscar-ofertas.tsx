@@ -10,7 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams, Href } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams, Href } from 'expo-router';
 import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, CalendarDays } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
@@ -56,7 +56,8 @@ export default function BuscarOfertas() {
   const params = useLocalSearchParams();
   const searchQuery = (params.q as string) || '';
   
-  const { comercios, ofertas } = useBusiness();
+  const { comercios, ofertas, recargar } = useBusiness();
+  useFocusEffect(React.useCallback(() => { recargar(); }, [recargar]));
   
   const [resultados, setResultados] = useState<OfertaConDistancia[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
