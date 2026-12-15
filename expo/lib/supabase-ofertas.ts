@@ -149,7 +149,9 @@ export async function guardarOfertaRemota(oferta: Oferta): Promise<string> {
   }
 
   const uid = await idSesionActual();
-  const imagenUrl = await subirMediaOferta(oferta.imagenUrl ?? '', uid);
+  const subida = await subirMediaOferta(oferta.imagenUrl ?? '', uid);
+  // Nunca guardar una ruta local en la nube: en otros celulares no existe.
+  const imagenUrl = esUriLocal(subida) ? '' : subida;
 
   const { error } = await supabase.from('ofertas').upsert({
     id: oferta.id,
@@ -177,7 +179,9 @@ export async function guardarOfertaDiaRemota(oferta: OfertaDelDia): Promise<stri
   }
 
   const uid = await idSesionActual();
-  const imagenUrl = await subirMediaOferta(oferta.imagenUrl ?? '', uid);
+  const subida = await subirMediaOferta(oferta.imagenUrl ?? '', uid);
+  // Nunca guardar una ruta local en la nube: en otros celulares no existe.
+  const imagenUrl = esUriLocal(subida) ? '' : subida;
 
   const { error } = await supabase.from('ofertas_del_dia').upsert({
     id: oferta.id,

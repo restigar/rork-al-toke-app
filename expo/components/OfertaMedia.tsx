@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -40,7 +40,8 @@ function OfertaVideo({ uri, style }: { uri: string; style: StyleProp<ViewStyle> 
 }
 
 export default function OfertaMedia({ uri, tipo, style }: OfertaMediaProps) {
-  if (!uri) {
+  const [fallo, setFallo] = useState(false);
+  if (!uri || fallo) {
     return null;
   }
 
@@ -50,7 +51,7 @@ export default function OfertaMedia({ uri, tipo, style }: OfertaMediaProps) {
     return <OfertaVideo uri={uri} style={style} />;
   }
 
-  return <Image source={{ uri }} style={style} resizeMode="cover" />;
+  return <Image source={{ uri }} style={style} resizeMode="cover" onError={() => setFallo(true)} />;
 }
 
 const styles = StyleSheet.create({

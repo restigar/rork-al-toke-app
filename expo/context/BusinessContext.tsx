@@ -71,11 +71,15 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
             esUriLocal(remota?.imagenUrl) ||
             (esUriLocal(local?.imagenUrl) && remota?.imagenUrl !== local?.imagenUrl);
 
-          const paraSubir = localesOfertas.filter(
-            o => !remotaPorId.has(o.id) || mediaPendiente(remotaPorId.get(o.id), o)
+          // Solo se suben las ofertas PROPIAS (la sesión es la dueña): subir las
+          // de otros las atribuiría a este usuario y sus fotos no existen acá.
+          const { data: sesionData } = await supabase.auth.getSession();
+          const miUid = sesionData.session?.user?.id;
+          const paraSubir = !miUid ? [] : localesOfertas.filter(
+            o => o.comercioId === miUid && (!remotaPorId.has(o.id) || mediaPendiente(remotaPorId.get(o.id), o))
           );
-          const paraSubirDia = localesDia.filter(
-            o => !remotaDiaPorId.has(o.id) || mediaPendiente(remotaDiaPorId.get(o.id), o)
+          const paraSubirDia = !miUid ? [] : localesDia.filter(
+            o => o.clienteId === miUid && (!remotaDiaPorId.has(o.id) || mediaPendiente(remotaDiaPorId.get(o.id), o))
           );
 
           const urlFinal = new Map<string, string>();
@@ -309,7 +313,12 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
     setOfertasDia(updated);
     await AsyncStorage.setItem(OFERTAS_DIA_KEY, JSON.stringify(updated));
     try {
-      await guardarOfertaDiaRemota(oferta);
+      const url = await guardarOfertaDiaRemota(oferta);
+      if (url && url !== oferta.imagenUrl) {
+        const conUrl = updated.map(o => (o.id === oferta.id ? { ...o, imagenUrl: url } : o));
+        setOfertasDia(conUrl);
+        await AsyncStorage.setItem(OFERTAS_DIA_KEY, JSON.stringify(conUrl));
+      }
     } catch (error) {
       console.log('ℹ️ No se pudo sincronizar la oferta del día con Supabase:', error instanceof Error ? error.message : error);
       return error instanceof Error ? error.message : 'No se pudo publicar en la nube.';
