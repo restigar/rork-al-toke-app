@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
 import type { Comercio, DiaHorario, Turno } from '../types';
-import { subirFotoPerfil } from './supabase-uploads';
+import { subirFotoPerfil, esUriLocal } from './supabase-uploads';
 
 /**
  * Módulo de base de datos sobre Supabase (reemplaza a Firestore).
@@ -140,6 +140,18 @@ export const actualizarPerfil = async (
   datos: Record<string, unknown>
 ): Promise<{ success: boolean; error: string | null }> => {
   try {
+    // Si la foto sigue siendo un archivo local, intentar subirla al bucket
+    // público. Si no se puede, no guardar la URI local en la nube (en otros
+    // celulares se vería rota); el cambio queda solo en este celular.
+    const foto = datos.foto_perfil;
+    if (typeof foto === 'string' && esUriLocal(foto)) {
+      const subida = await subirFotoPerfil(foto, uid);
+      if (esUriLocal(subida)) {
+        delete datos.foto_perfil;
+      } else {
+        datos.foto_perfil = subida;
+      }
+    }
     const tabla = tipo === 'cliente' ? 'clientes' : 'comercios';
     const { error } = await supabase.from(tabla).update(datos).eq('id', uid);
     if (error) {

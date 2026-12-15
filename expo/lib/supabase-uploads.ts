@@ -114,6 +114,12 @@ export async function validarYLeerArchivo(asset: PickerAsset): Promise<ArchivoVa
   return { buffer, mimeType, tipo, fileName };
 }
 
+/** ¿Es una URI local del celular (file/content/ph) y no una URL remota? */
+export function esUriLocal(uri?: string | null): boolean {
+  if (!uri) return false;
+  return /^(file|content|ph|assets-library):\/\//.test(uri) || uri.startsWith('/');
+}
+
 /** Ruta del objeto dentro del bucket (sin el bucket ni la carpeta raíz). */
 function storagePathDe(urlPath: string): string {
   return urlPath.replace(/^(clientes|comercios)\//, '');
@@ -135,10 +141,17 @@ export async function crearUrlFirmada(storagePath: string, segundos = SIGNED_URL
   return data?.signedUrl ?? null;
 }
 
-/** Devuelve la URL correcta según el rol (pública para comercios, firmada para clientes). */
-export async function urlPara(row: UserUploadRow): Promise<string | null> {
+/** URL pública permanente según el rol del dueño (bucket público en ambos casos). */
+export function urlPublicaPara(row: UserUploadRow): string {
   const storagePath = storagePathDe(row.url_path);
-  return row.owner_role === 'cliente' ? crearUrlFirmada(storagePath) : obtenerUrlPublica(storagePath);
+  const bucket = row.owner_role === 'cliente' ? BUCKET_CLIENTES : BUCKET_COMERCIOS;
+  const { data } = supabase.storage.from(bucket).getPublicUrl(storagePath);
+  return data.publicUrl;
+}
+
+/** Devuelve la URL pública permanente (visible para todos los clientes y comercios). */
+export async function urlPara(row: UserUploadRow): Promise<string | null> {
+  return urlPublicaPara(row);
 }
 
 /**
@@ -187,7 +200,7 @@ export async function subirArchivo(params: {
       tipo: archivo.tipo,
       url_path: urlPath,
       mime_type: archivo.mimeType,
-      is_public: !esCliente,
+      is_public: true,
     })
     .select()
     .single();
@@ -199,8 +212,8 @@ export async function subirArchivo(params: {
   }
 
   const row = insertada as UserUploadRow;
-  const url = esCliente ? await crearUrlFirmada(storagePath) : obtenerUrlPublica(storagePath);
-  return { ...row, url };
+  const { data: pub } = supabase.storage.from(bucket).getPublicUrl(storagePath);
+  return { ...row, url: pub.publicUrl };
 }
 
 /**

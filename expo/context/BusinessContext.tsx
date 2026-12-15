@@ -11,6 +11,7 @@ import {
   eliminarOfertaRemota,
 } from '../lib/supabase-ofertas';
 import { cargarComerciosRemotos, guardarComercioRemoto } from '../lib/supabase-db';
+import { esUriLocal } from '../lib/supabase-uploads';
 import { supabase } from '../lib/supabase';
 
 const COMERCIOS_KEY = '@altoke_comercios';
@@ -66,14 +67,15 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
           // cuya media quedó como archivo local (reintenta la subida al bucket).
           const remotaPorId = new Map(remotas.map(o => [o.id, o] as const));
           const remotaDiaPorId = new Map(remotasDia.map(o => [o.id, o] as const));
-          const mediaPendiente = (remota?: { imagenUrl?: string }) =>
-            Boolean(remota?.imagenUrl?.startsWith('file:'));
+          const mediaPendiente = (remota?: { imagenUrl?: string }, local?: { imagenUrl?: string }) =>
+            esUriLocal(remota?.imagenUrl) ||
+            (esUriLocal(local?.imagenUrl) && remota?.imagenUrl !== local?.imagenUrl);
 
           const paraSubir = localesOfertas.filter(
-            o => !remotaPorId.has(o.id) || mediaPendiente(remotaPorId.get(o.id))
+            o => !remotaPorId.has(o.id) || mediaPendiente(remotaPorId.get(o.id), o)
           );
           const paraSubirDia = localesDia.filter(
-            o => !remotaDiaPorId.has(o.id) || mediaPendiente(remotaDiaPorId.get(o.id))
+            o => !remotaDiaPorId.has(o.id) || mediaPendiente(remotaDiaPorId.get(o.id), o)
           );
 
           const urlFinal = new Map<string, string>();

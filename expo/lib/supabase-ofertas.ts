@@ -1,5 +1,8 @@
 import { supabase, isSupabaseConfigured } from './supabase';
+import { esUriLocal } from './supabase-uploads';
 import type { Oferta, OfertaDelDia } from '../types';
+
+export { esUriLocal };
 
 /**
  * Sincronización de ofertas con Supabase.
@@ -104,15 +107,21 @@ export async function subirMediaOferta(uri: string, ownerId: string): Promise<st
       ? `video/${extension === 'mov' ? 'quicktime' : 'mp4'}`
       : extension === 'png' ? 'image/png' : 'image/jpeg';
 
-    const storagePath = `ofertas/${ownerId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
+      // OJO: la ruta debe empezar con el uid del dueño. Las políticas de
+    // Storage exigen (storage.foldername(name))[1] = auth.uid(); con el
+    // prefijo "ofertas/" la subida era rechazada y la foto/video quedaba
+    // solo en el celular que la cargó.
+    const storagePath = `${ownerId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`;
 
     const { error } = await supabase.storage
       .from(BUCKET_OFERTAS)
       .upload(storagePath, buffer, { contentType: mime, upsert: false });
 
     if (error) {
-      console.log('ℹ️ No se pudo subir la media de la oferta:', error.message);
-      return uri;
+      // No devolver la URI local: guardarla en la nube haría que otros
+      // celulares vean un archivo inexistente. Lanzar para que la oferta
+      // quede marcada como "solo en tu celular" y se reintente al recargar.
+      throw new Error(`No se pudo subir la foto/video de la oferta: ${error.message}`);
     }
 
     const { data } = supabase.storage.from(BUCKET_OFERTAS).getPublicUrl(storagePath);
