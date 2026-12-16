@@ -272,20 +272,41 @@ export default function LandingPage() {
           </View>
         ))}
         {logoBox && (() => {
+          // Ruta siguiendo las avenidas del mapa de fondo (coordenadas de la imagen 864x1536, resizeMode cover)
+          const k = Math.max(winW / 864, winH / 1536);
+          const offX = (winW - 864 * k) / 2;
+          const offY = (winH - 1536 * k) / 2;
+          const mx = (x: number) => offX + x * k;
+          const my = (y: number) => offY + y * k;
           const sx = logoBox.x + logoBox.w * 0.66;
           const sy = logoBox.y + logoBox.h * 0.3;
           const ex = winW * 0.08 + 18;
           const ey = winH * 0.14 + 18;
-          const cx = (sx + ex) / 2 + 30;
-          const cy = (sy + ey) / 2 - 10;
+          const avenida: [number, number][] = [[200, 735], [250, 540], [290, 450], [360, 326]];
+          const syImg = Math.min(735, Math.max(326, (sy - offY) / k));
+          let ax = avenida[0][0];
+          for (let i = 0; i < avenida.length - 1; i++) {
+            const [x1, y1] = avenida[i];
+            const [x2, y2] = avenida[i + 1];
+            if (syImg <= y1 && syImg >= y2) {
+              ax = x1 + ((y1 - syImg) / (y1 - y2)) * (x2 - x1);
+            }
+          }
+          const pts: [number, number][] = [[sx, sy], [mx(ax), sy]];
+          avenida.forEach(([x, y]) => {
+            if (y < syImg) pts.push([mx(x), my(y)]);
+          });
+          pts.push([mx(260), my(215)], [mx(181), my(105)], [mx(110), my(165)], [ex, ey]);
+          const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' ');
           return (
             <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={winW} height={winH}>
               <Path
-                d={`M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`}
+                d={d}
                 stroke="#2f7be5"
-                strokeWidth={3}
-                strokeDasharray="2 8"
+                strokeWidth={3.5}
+                strokeDasharray="1 9"
                 strokeLinecap="round"
+                strokeLinejoin="round"
                 fill="none"
               />
               <Circle cx={sx} cy={sy} r={7} fill="#2f7be5" stroke="#fff" strokeWidth={3} />
@@ -330,7 +351,7 @@ export default function LandingPage() {
                 style={styles.registerButton}
               >
                 <View style={styles.cardIcon}>
-                  <User size={34} color="#fff" />
+                  <User size={26} color="#fff" />
                 </View>
                 <Text style={styles.registerButtonText}>{t('client')}</Text>
                 <Text style={styles.registerSub} numberOfLines={2}>{t('clientSub')}</Text>
@@ -344,7 +365,7 @@ export default function LandingPage() {
             >
               <View style={[styles.registerButton, styles.comercioButton]}>
                 <View style={styles.cardIcon}>
-                  <Store size={34} color="#fff" />
+                  <Store size={26} color="#fff" />
                 </View>
                 <Text style={styles.registerButtonText}>{t('business')}</Text>
                 <Text style={styles.registerSub} numberOfLines={2}>{t('businessSub')}</Text>
@@ -565,8 +586,8 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   logoImage: {
-    width: 300,
-    height: 129,
+    width: 190,
+    height: 82,
     marginBottom: 8,
   },
   tagline: {
@@ -581,13 +602,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 14,
     width: '100%',
-    maxWidth: 420,
+    maxWidth: 340,
   },
   cardWrapper: {
     flex: 1,
   },
   registerButton: {
-    height: 190,
+    height: 140,
     paddingHorizontal: 12,
     justifyContent: 'center',
     borderRadius: 24,
@@ -600,9 +621,9 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
   },
   cardIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -612,11 +633,11 @@ const styles = StyleSheet.create({
   },
   registerButtonText: {
     color: '#fff',
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: 'bold' as const,
   },
   registerSub: {
-    height: 34,
+    height: 32,
     color: 'rgba(255,255,255,0.9)',
     fontSize: 13,
     textAlign: 'center',
