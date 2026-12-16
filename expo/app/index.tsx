@@ -569,7 +569,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   registerButton: {
-    minHeight: 150,
+    height: 165,
     paddingVertical: 16,
     paddingHorizontal: 10,
     justifyContent: 'center',
