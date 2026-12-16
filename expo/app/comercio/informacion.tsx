@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -23,6 +23,42 @@ import type { Comercio, DiaHorario } from '../../types';
 import { RUBROS_COMERCIO, RUBROS_SERVICIO, RUBROS_ORGANIZACION, DIAS_SEMANA } from '../../constants/businessData';
 import { moderateImageContent } from '../../lib/content-moderation';
 
+/**
+ * Horarios por defecto (lunes a domingo, cerrados) con la franja cargada
+ * lista para editar. Se usa cuando el comercio todavía no configuró nada
+ * o cuando viene de la nube con la lista vacía.
+ */
+function horariosPorDefecto(): DiaHorario[] {
+  return DIAS_SEMANA.map(dia => ({
+    dia,
+    abierto: false,
+    horarioCorrido: true,
+    manana: { inicio: '09:00', fin: '13:00' },
+    tarde: { inicio: '17:00', fin: '21:00' },
+  }));
+}
+
+/**
+ * Completa los horarios guardados: una lista vacía o días faltantes se
+ * rellenan con los valores por defecto. Sin esto, un comercio registrado
+ * veía la sección de horarios sin ningún día para configurar.
+ */
+function normalizarHorarios(existentes?: DiaHorario[] | null): DiaHorario[] {
+  const porDefecto = horariosPorDefecto();
+  if (!Array.isArray(existentes) || existentes.length === 0) return porDefecto;
+  return porDefecto.map(base => {
+    const guardado = existentes.find(h => h.dia === base.dia);
+    if (!guardado) return base;
+    return {
+      dia: base.dia,
+      abierto: guardado.abierto ?? false,
+      horarioCorrido: guardado.horarioCorrido ?? true,
+      manana: guardado.manana ?? base.manana,
+      tarde: guardado.tarde ?? base.tarde,
+    };
+  });
+}
+
 export default function InformacionComercio() {
   const router = useRouter();
   const { user, updateUser } = useAuth();
@@ -31,6 +67,7 @@ export default function InformacionComercio() {
 
   const [nombre, setNombre] = useState<string>(comercio?.nombre || '');
   const [telefono, setTelefono] = useState<string>(comercio?.telefono || '');
+  const [email, setEmail] = useState<string>(comercio?.email || user?.email || '');
   const [fotoPerfil, setFotoPerfil] = useState<string>(comercio?.fotoPerfil || '');
   const [tipo, setTipo] = useState<string>(comercio?.tipo || 'Comercio');
   const [rubro, setRubro] = useState<string>(comercio?.rubro || '');
@@ -42,15 +79,10 @@ export default function InformacionComercio() {
   const [ciudad, setCiudad] = useState<string>(comercio?.ubicacion?.ciudad || '');
   const [latitud, setLatitud] = useState<number | undefined>(comercio?.ubicacion?.latitud);
   const [longitud, setLongitud] = useState<number | undefined>(comercio?.ubicacion?.longitud);
-  const [horarios, setHorarios] = useState<DiaHorario[]>(
-    comercio?.horarios || DIAS_SEMANA.map(dia => ({
-      dia,
-      abierto: false,
-      horarioCorrido: true,
-      manana: { inicio: '09:00', fin: '13:00' },
-      tarde: { inicio: '17:00', fin: '21:00' },
-    }))
-  );
+  const [horarios, setHorarios] = useState<DiaHorario[]>(() => normalizarHorarios(comercio?.horarios));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const scrollRef = useRef<any>(null);
+  const horariosY = useRef<number>(0);
   const [isModeratingImage, setIsModeratingImage] = useState<boolean>(false);
   const [isLocating, setIsLocating] = useState<boolean>(false);
   const [showTipoPicker, setShowTipoPicker] = useState<boolean>(false);
@@ -138,15 +170,15 @@ export default function InformacionComercio() {
   };
 
   const toggleDiaAbierto = (index: number) => {
-    const newHorarios = [...horarios];
-    newHorarios[index].abierto = !newHorarios[index].abierto;
-    setHorarios(newHorarios);
+    setHorarios(prev => prev.map((h, i) => (i === index ? { ...h, abierto: !h.abierto } : h)));
   };
 
   const toggleHorarioCorrido = (index: number) => {
-    const newHorarios = [...horarios];
-    newHorarios[index].horarioCorrido = !newHorarios[index].horarioCorrido;
-    setHorarios(newHorarios);
+    setHorarios(prev => prev.map((h, i) => (i === index ? { ...h, horarioCorrido: !h.horarioCorrido } : h)));
+  };
+
+  const irAHorarios = () => {
+    scrollRef.current?.scrollTo({ y: Math.max(horariosY.current - 12, 0), animated: true });
   };
 
   const formatTimeInput = (value: string): string => {
@@ -160,13 +192,12 @@ export default function InformacionComercio() {
 
   const updateHorario = (index: number, field: 'manana' | 'tarde', subField: 'inicio' | 'fin', value: string) => {
     const formattedValue = formatTimeInput(value);
-    const newHorarios = [...horarios];
-    if (field === 'manana' && newHorarios[index].manana) {
-      newHorarios[index].manana![subField] = formattedValue;
-    } else if (field === 'tarde' && newHorarios[index].tarde) {
-      newHorarios[index].tarde![subField] = formattedValue;
-    }
-    setHorarios(newHorarios);
+    setHorarios(prev => prev.map((h, i) => {
+      if (i !== index) return h;
+      // Si la franja no existía (horario viejo/incompleto), se crea al escribir.
+      const franja = h[field] ?? { inicio: '', fin: '' };
+      return { ...h, [field]: { ...franja, [subField]: formattedValue } };
+    }));
   };
 
   const handlePickImage = async () => {
@@ -209,12 +240,18 @@ export default function InformacionComercio() {
       return;
     }
 
+    const emailLimpio = email.trim().toLowerCase();
+    if (emailLimpio && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLimpio)) {
+      Alert.alert('Correo inválido', 'Revisá el correo electrónico del comercio: parece estar incompleto o mal escrito.');
+      return;
+    }
+
     const updatedComercio: Comercio = {
       ...(comercio || {}),
       id: user?.id || Date.now().toString(),
       name: nombre,
       nombre,
-      email: user?.email || '',
+      email: emailLimpio || user?.email || '',
       type: 'comercio',
       numeroComercio: comercio?.numeroComercio || `COM-${Date.now().toString().slice(-8)}`,
       telefono,
@@ -251,7 +288,7 @@ export default function InformacionComercio() {
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView ref={scrollRef} style={styles.container}>
       <View style={styles.content}>
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
@@ -478,6 +515,23 @@ export default function InformacionComercio() {
         </View>
 
         <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Correo Electrónico</Text>
+
+          <Text style={styles.label}>Correo electrónico del comercio</Text>
+          <TextInput
+            style={styles.input}
+            value={email}
+            onChangeText={setEmail}
+            placeholder="comercio@ejemplo.com"
+            placeholderTextColor="#9ca3af"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <Text style={styles.hint}>Es el correo que verán los clientes para contactar a tu comercio. No cambia el correo con el que iniciás sesión.</Text>
+        </View>
+
+        <View style={styles.section}>
           <Text style={styles.sectionTitle}>Redes Sociales</Text>
 
           <Text style={styles.label}>Facebook</Text>
@@ -550,11 +604,17 @@ export default function InformacionComercio() {
           )}
         </View>
 
-        <View style={styles.section}>
+        <TouchableOpacity style={styles.horariosButton} onPress={irAHorarios}>
+          <Clock size={20} color="#fff" />
+          <Text style={styles.horariosButtonText}>Horarios de Atención</Text>
+        </TouchableOpacity>
+
+        <View style={styles.section} onLayout={(e) => { horariosY.current = e.nativeEvent.layout.y; }}>
           <View style={styles.sectionHeader}>
             <Clock size={24} color="#374151" />
             <Text style={styles.sectionTitle}>Horarios de Atención</Text>
           </View>
+          <Text style={styles.hint}>Tocá Abierto en cada día que atiendas y ajustá las horas. Después tocá Guardar Cambios.</Text>
 
           {horarios.map((horario, index) => (
             <View key={horario.dia} style={styles.horarioCard}>
@@ -731,6 +791,26 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600' as const,
+  },
+  horariosButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1a2332',
+    padding: 14,
+    borderRadius: 12,
+    gap: 8,
+    marginBottom: 16,
+  },
+  horariosButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600' as const,
+  },
+  hint: {
+    fontSize: 14,
+    color: '#6b7280',
+    marginBottom: 12,
   },
   coordinates: {
     fontSize: 14,

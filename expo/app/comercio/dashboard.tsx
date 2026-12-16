@@ -13,6 +13,7 @@ import {
   Settings,
   MessageCircle,
   Mail,
+  Clock,
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useBusiness } from '../../context/BusinessContext';
@@ -125,6 +126,16 @@ export default function ComercioDashboard() {
               <FileText size={32} color="#2563eb" />
             </View>
             <Text style={styles.actionTitle}>Información de Comercio</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.actionCard}
+            onPress={() => router.push('/comercio/informacion' as any)}
+          >
+            <View style={[styles.actionIcon, { backgroundColor: '#e0f2fe' }]}>
+              <Clock size={32} color="#0284c7" />
+            </View>
+            <Text style={styles.actionTitle}>Horarios de Atención</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
