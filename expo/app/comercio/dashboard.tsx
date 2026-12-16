@@ -130,6 +130,13 @@ export default function ComercioDashboard() {
             <Settings size={24} color="#1a2332" />
             <Text style={styles.tabText}>Configuración</Text>
           </TouchableOpacity>
+          <View style={styles.tabLogo}>
+            <Image
+              source={{ uri: 'https://i.imgur.com/zpjLZai.png' }}
+              style={styles.tabLogoImage}
+              resizeMode="contain"
+            />
+          </View>
           <TouchableOpacity style={styles.tabItem} onPress={() => router.push('/comercio/cargar-oferta' as any)}>
             <Tag size={24} color="#1a2332" />
             <Text style={styles.tabText}>Cargar ofertas</Text>
@@ -251,6 +258,8 @@ const styles = StyleSheet.create({
   tabBarWrap: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#e5e7eb' },
   tabBar: { flexDirection: 'row', paddingTop: 8, paddingBottom: 4 },
   tabItem: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 4 },
+  tabLogo: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tabLogoImage: { width: 76, height: 40 },
   tabText: { fontSize: 11, color: '#1a2332', fontWeight: '500' as const, textAlign: 'center' },
   modalFondo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   modalHoja: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 12 },
