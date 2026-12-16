@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -10,9 +10,7 @@ import {
   ScrollView,
   Image,
   Linking,
-  useWindowDimensions,
 } from 'react-native';
-import Svg, { Path, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { LogIn, User, Store, X, Eye, EyeOff, Fingerprint, MessageCircle, Mail, Utensils, ShoppingBag, Coffee, Pizza, Cross, PawPrint, Sandwich, Package, Wrench } from 'lucide-react-native';
@@ -46,14 +44,6 @@ export default function LandingPage() {
   const auth = useAuth();
   const { login, isBiometricEnabled, isBiometricAvailable, authenticateWithBiometric, showLocationPrompt, requestLocationPermission, skipLocationPermission, enableBiometric, getCredentials } = auth;
   const insets = useSafeAreaInsets();
-  const { width: winW, height: winH } = useWindowDimensions();
-  const logoRef = useRef<any>(null);
-  const [logoBox, setLogoBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const measureLogo = () => {
-    logoRef.current?.measureInWindow((x: number, y: number, w: number, h: number) => {
-      if (w > 0) setLogoBox({ x, y, w, h });
-    });
-  };
   const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -277,48 +267,6 @@ export default function LandingPage() {
             <p.Icon size={18} color="#fff" />
           </View>
         ))}
-        {logoBox && (() => {
-          // Ruta siguiendo las avenidas del mapa de fondo (coordenadas de la imagen 864x1536, resizeMode cover)
-          const k = Math.max(winW / 864, winH / 1536);
-          const offX = (winW - 864 * k) / 2;
-          const offY = (winH - 1536 * k) / 2;
-          const mx = (x: number) => offX + x * k;
-          const my = (y: number) => offY + y * k;
-          const sx = logoBox.x + logoBox.w * 0.66;
-          const sy = logoBox.y + logoBox.h * 0.3;
-          const ex = winW * 0.08 + 18;
-          const ey = winH * 0.14 + 18;
-          const avenida: [number, number][] = [[200, 735], [250, 540], [290, 450], [360, 326]];
-          const syImg = Math.min(735, Math.max(326, (sy - offY) / k));
-          let ax = avenida[0][0];
-          for (let i = 0; i < avenida.length - 1; i++) {
-            const [x1, y1] = avenida[i];
-            const [x2, y2] = avenida[i + 1];
-            if (syImg <= y1 && syImg >= y2) {
-              ax = x1 + ((y1 - syImg) / (y1 - y2)) * (x2 - x1);
-            }
-          }
-          const pts: [number, number][] = [[sx, sy], [mx(ax), sy]];
-          avenida.forEach(([x, y]) => {
-            if (y < syImg) pts.push([mx(x), my(y)]);
-          });
-          pts.push([mx(260), my(215)], [mx(181), my(105)], [mx(110), my(165)], [ex, ey]);
-          const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' ');
-          return (
-            <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={winW} height={winH}>
-              <Path
-                d={d}
-                stroke="#2f7be5"
-                strokeWidth={3.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                fill="none"
-              />
-              <Circle cx={sx} cy={sy} r={7} fill="#2f7be5" stroke="#fff" strokeWidth={3} />
-            </Svg>
-          );
-        })()}
-
         <View style={[styles.languageSelector, { top: insets.top + 12 }]}>
           <LanguageSelector />
         </View>
@@ -333,7 +281,7 @@ export default function LandingPage() {
 
         <View style={styles.content}>
           <View style={styles.logoContainer}>
-            <View ref={logoRef} onLayout={() => setTimeout(measureLogo, 50)} collapsable={false}>
+            <View>
               <Image
                 source={require('../assets/images/logo-altoke.png')}
                 style={styles.logoImage}
