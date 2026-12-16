@@ -254,7 +254,12 @@ export const [BusinessProvider, useBusiness] = createContextHook(() => {
     setOfertas(updated);
     await AsyncStorage.setItem(OFERTAS_KEY, JSON.stringify(updated));
     try {
-      await guardarOfertaRemota(oferta);
+      const url = await guardarOfertaRemota(oferta);
+      if (url && url !== oferta.imagenUrl) {
+        const conUrl = updated.map(o => (o.id === oferta.id ? { ...o, imagenUrl: url } : o));
+        setOfertas(conUrl);
+        await AsyncStorage.setItem(OFERTAS_KEY, JSON.stringify(conUrl));
+      }
     } catch (error) {
       console.log('ℹ️ No se pudo sincronizar la oferta con Supabase:', error instanceof Error ? error.message : error);
       return error instanceof Error ? error.message : 'No se pudo publicar en la nube.';
