@@ -636,24 +636,6 @@ export default function ClientePerfil() {
               </TouchableOpacity>
             </View>
 
-            <View style={styles.ofertasButtons}>
-              <TouchableOpacity
-                style={styles.ofertasLink}
-                onPress={() => router.push('/cliente/ofertas-del-dia' as any)}
-              >
-                <Calendar size={18} color="#9dd9c1" />
-                <Text style={styles.ofertasLinkText}>Ver Ofertas del Día</Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity
-                style={styles.cargarOfertaButton}
-                onPress={() => router.push('/cliente/cargar-oferta-dia' as any)}
-              >
-                <Tag size={18} color="#fff" />
-                <Text style={styles.cargarOfertaButtonText}>Cargar Oferta del Día</Text>
-              </TouchableOpacity>
-            </View>
-
             <View style={styles.searchBar}>
               {isRecording ? (
                 <View style={[styles.recordingBar, vaACancelar && styles.recordingBarCancel]}>
@@ -712,24 +694,30 @@ export default function ClientePerfil() {
               </View>
             )}
 
-            <TouchableOpacity
-              style={[styles.mapaButton, abriendoMapa && styles.mapaButtonCargando]}
-              onPress={abrirMapaComerciosCercanos}
-              disabled={abriendoMapa}
+            <View style={styles.accionesRow}>
+              <TouchableOpacity style={styles.actionTile} onPress={() => router.push('/cliente/ofertas-del-dia' as any)}>
+                <Calendar size={24} color="#16a34a" />
+                <Text style={styles.actionTitle} numberOfLines={2}>Ver Ofertas del Día</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.actionTile} onPress={() => router.push('/cliente/cargar-oferta-dia' as any)}>
+                <Tag size={24} color="#2563eb" />
+                <Text style={styles.actionTitle} numberOfLines={2}>Cargar Oferta del Día</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionTile, abriendoMapa && styles.mapaButtonCargando]}
+                onPress={abrirMapaComerciosCercanos}
+                disabled={abriendoMapa}
               >
-              {abriendoMapa ? (
-                <ActivityIndicator size="small" color="#fff" />
+                {abriendoMapa ? (
+                  <ActivityIndicator size="small" color="#9333ea" />
                 ) : (
-                <Map size={18} color="#fff" />
+                  <Map size={24} color="#9333ea" />
                 )}
-              <Text style={styles.mapaButtonText} numberOfLines={1}>
-                {abriendoMapa
-                    ? 'Buscando en el mapa...'
-                    : searchQuery.trim()
-                      ? `Ver en Mapa: ${searchQuery.trim()}`
-                      : 'Ver Comercios en Mapa'}
-              </Text>
-            </TouchableOpacity>
+                <Text style={styles.actionTitle} numberOfLines={2}>
+                  {abriendoMapa ? 'Buscando...' : 'Ver en Mapa'}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </ScrollView>
 
@@ -913,6 +901,18 @@ const styles = StyleSheet.create({
   tabItem: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 4 },
   tabText: { fontSize: 11, color: '#1a2332', fontWeight: '500' as const, textAlign: 'center' },
   tabTextChica: { fontSize: 9, color: '#1a2332', fontWeight: '500' as const, textAlign: 'center' },
+  accionesRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  actionTile: {
+    flex: 1,
+    height: 84,
+    borderRadius: 16,
+    backgroundColor: '#e8eefc',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 6,
+  },
+  actionTitle: { fontSize: 12, fontWeight: '600' as const, color: '#1a2332', textAlign: 'center' },
   mapaButton: {
     marginTop: 8,
     flexDirection: 'row',
