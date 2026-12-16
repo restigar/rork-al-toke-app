@@ -1,5 +1,7 @@
 {
   "welcome": "Ce que vous cherchez est près de chez vous!",
+  "clientSub": "Trouvez commerces et services",
+  "businessSub": "Ajoutez votre magasin et vendez",
   "login": "Se connecter",
   "loginTitle": "Se connecter",
   "client": "Client",

@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
-import { LogIn, User, Store, X, Eye, EyeOff, Fingerprint, MessageCircle, Mail } from 'lucide-react-native';
+import { LogIn, User, Store, X, Eye, EyeOff, Fingerprint, MessageCircle, Mail, Utensils, ShoppingBag, Coffee, Pizza, Cross, PawPrint, Sandwich, Package, Wrench } from 'lucide-react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../context/AuthContext';
 import LocationPermissionModal from '../components/LocationPermissionModal';
 import { trpc } from '@/lib/trpc';
@@ -25,6 +26,18 @@ import { useTranslation } from 'react-i18next';
 import LanguageSelector from '../components/LanguageSelector';
 
 const ADMIN_TOKEN_KEY = '@altoke_admin_token';
+
+const PINES = [
+  { Icon: Utensils, top: 14, left: 8 },
+  { Icon: ShoppingBag, top: 12, left: 62 },
+  { Icon: Coffee, top: 24, left: 84 },
+  { Icon: Pizza, top: 34, left: 6 },
+  { Icon: Cross, top: 6, left: 40 },
+  { Icon: PawPrint, top: 44, left: 88 },
+  { Icon: Sandwich, top: 48, left: 4 },
+  { Icon: Package, top: 56, left: 80 },
+  { Icon: Wrench, top: 64, left: 12 },
+];
 
 export default function LandingPage() {
   const router = useRouter();
@@ -233,16 +246,37 @@ export default function LandingPage() {
         onAllow={requestLocationPermission}
         onSkip={skipLocationPermission}
       />
+      <Image
+        source={require('../assets/images/mapa-fondo.png')}
+        style={StyleSheet.absoluteFill}
+        resizeMode="cover"
+      />
       <View style={styles.container}>
-        <View style={[styles.languageSelector, { top: insets.top + 30 }]}>
+        {PINES.map((p, i) => (
+          <View
+            key={i}
+            pointerEvents="none"
+            style={[styles.pin, { top: `${p.top}%` as any, left: `${p.left}%` as any }]}
+          >
+            <p.Icon size={18} color="#fff" />
+          </View>
+        ))}
+        <View pointerEvents="none" style={styles.dotRoute}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <View key={i} style={styles.routeDot} />
+          ))}
+          <View style={styles.youDot} />
+        </View>
+
+        <View style={[styles.languageSelector, { top: insets.top + 12 }]}>
           <LanguageSelector />
         </View>
 
         <TouchableOpacity
-          style={[styles.loginButton, { top: insets.top + 30 }]}
+          style={[styles.loginButton, { top: insets.top + 12 }]}
           onPress={() => setShowLoginModal(true)}
         >
-          <LogIn size={20} color="#fff" />
+          <LogIn size={18} color="#fff" />
           <Text style={styles.loginButtonText}>{t('login')}</Text>
         </TouchableOpacity>
 
@@ -256,46 +290,56 @@ export default function LandingPage() {
             <Text style={styles.tagline}>{t('welcome')}</Text>
           </View>
 
-          <View style={styles.separator} />
-
           <View style={styles.buttonsContainer}>
             <TouchableOpacity
-              style={[styles.registerButton, styles.clienteButton]}
+              activeOpacity={0.9}
+              style={styles.cardWrapper}
               onPress={() => router.push('/registro-cliente' as any)}
             >
-              <User size={32} color="#fff" />
-              <Text style={styles.registerButtonText}>{t('client')}</Text>
+              <LinearGradient
+                colors={['#7fd6c2', '#3fb8b0']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.registerButton}
+              >
+                <View style={styles.cardIcon}>
+                  <User size={34} color="#fff" />
+                </View>
+                <Text style={styles.registerButtonText}>{t('client')}</Text>
+                <Text style={styles.registerSub}>{t('clientSub')}</Text>
+              </LinearGradient>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.registerButton, styles.comercioButton]}
+              activeOpacity={0.9}
+              style={styles.cardWrapper}
               onPress={() => router.push('/registro-comercio' as any)}
             >
-              <Store size={32} color="#fff" />
-              <Text style={styles.registerButtonText}>{t('business')}</Text>
+              <View style={[styles.registerButton, styles.comercioButton]}>
+                <View style={styles.cardIcon}>
+                  <Store size={34} color="#fff" />
+                </View>
+                <Text style={styles.registerButtonText}>{t('business')}</Text>
+                <Text style={styles.registerSub}>{t('businessSub')}</Text>
+              </View>
             </TouchableOpacity>
           </View>
-
         </View>
 
-        <View style={[styles.footerContainer, { paddingBottom: insets.bottom + 20 }]}>
+        <View style={[styles.footerContainer, { paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.contactIconsContainer}>
             <TouchableOpacity
               style={styles.contactIcon}
-              onPress={() => {
-                const phoneNumber = '5493756441056';
-                Linking.openURL(`https://wa.me/${phoneNumber}`);
-              }}
+              onPress={() => Linking.openURL('https://wa.me/5493756441056')}
             >
-              <MessageCircle size={28} color="#25D366" />
+              <MessageCircle size={26} color="#25D366" />
             </TouchableOpacity>
+            <View style={styles.contactDivider} />
             <TouchableOpacity
               style={styles.contactIcon}
-              onPress={() => {
-                Linking.openURL('mailto:info@al-toke.com');
-              }}
+              onPress={() => Linking.openURL('mailto:info@al-toke.com')}
             >
-              <Mail size={28} color="#EA4335" />
+              <Mail size={26} color="#EA4335" />
             </TouchableOpacity>
           </View>
 
@@ -418,80 +462,135 @@ const styles = StyleSheet.create({
   },
   languageSelector: {
     position: 'absolute' as const,
-    left: 20,
+    left: 16,
     zIndex: 10,
   },
   loginButton: {
     position: 'absolute' as const,
-    right: 20,
+    right: 16,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#1a2332',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 25,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 16,
     gap: 8,
     zIndex: 10,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
   },
   loginButtonText: {
     color: '#fff',
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600' as const,
+  },
+  pin: {
+    position: 'absolute' as const,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#2f7be5',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+  },
+  dotRoute: {
+    position: 'absolute' as const,
+    left: '30%',
+    top: '30%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  routeDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#2f7be5',
+    opacity: 0.6,
+  },
+  youDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#2f7be5',
+    borderWidth: 3,
+    borderColor: '#fff',
   },
   content: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
+    paddingBottom: 80,
   },
   logoContainer: {
     alignItems: 'center',
-    marginBottom: 8,
-  },
-  separator: {
-    height: 40,
+    marginBottom: 28,
   },
   logoImage: {
-    width: 400,
-    height: 160,
+    width: 300,
+    height: 130,
     marginBottom: 8,
   },
   tagline: {
-    fontSize: 22,
-    color: '#374151',
-    marginTop: 4,
+    fontSize: 26,
+    color: '#1a2332',
     textAlign: 'center',
-    fontWeight: '500' as const,
+    fontWeight: '800' as const,
+    lineHeight: 32,
+    maxWidth: 300,
   },
   buttonsContainer: {
     flexDirection: 'row',
-    gap: 20,
+    gap: 14,
     width: '100%',
-    maxWidth: 400,
+    maxWidth: 420,
+  },
+  cardWrapper: {
+    flex: 1,
   },
   registerButton: {
-    flex: 1,
-    paddingVertical: 32,
-    paddingHorizontal: 20,
-    borderRadius: 20,
+    paddingVertical: 24,
+    paddingHorizontal: 12,
+    borderRadius: 24,
     alignItems: 'center',
-    gap: 12,
-    elevation: 5,
+    gap: 8,
+    elevation: 6,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
   },
-  clienteButton: {
-    backgroundColor: '#9dd9c1',
+  cardIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   comercioButton: {
     backgroundColor: '#1a2332',
   },
   registerButtonText: {
     color: '#fff',
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: 'bold' as const,
+  },
+  registerSub: {
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: 13,
+    textAlign: 'center',
   },
   modalOverlay: {
     flex: 1,
@@ -624,29 +723,36 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#fff',
-    paddingTop: 16,
+    alignItems: 'center',
+    paddingTop: 8,
   },
   contactIconsContainer: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 20,
-    marginBottom: 16,
-  },
-  contactIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#f3f4f6',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: 32,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    gap: 14,
+    marginBottom: 14,
+    borderWidth: 1,
     borderColor: '#e5e7eb',
-    elevation: 2,
+    elevation: 3,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
+  },
+  contactIcon: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  contactDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: '#d1d5db',
   },
   legalLinks: {
     flexDirection: 'row',
