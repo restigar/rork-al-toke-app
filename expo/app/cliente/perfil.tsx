@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -13,11 +13,13 @@ import {
   Linking,
   Animated,
   PanResponder,
+  Easing,
+  useWindowDimensions,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Search, Calendar, LogOut, Settings, Tag, Mic, Trash2, ChevronLeft, User, MessageCircle, Mail, Map } from 'lucide-react-native';
+import { Search, Calendar, LogOut, Settings, Tag, Mic, Trash2, ChevronLeft, User, MessageCircle, Mail, Map, Play } from 'lucide-react-native';
 import {
   useAudioRecorder,
   RecordingPresets,
@@ -27,7 +29,8 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useBusiness } from '../../context/BusinessContext';
 import { generateText } from '@rork-ai/toolkit-sdk';
-import type { Comercio } from '../../types';
+import type { Comercio, Oferta } from '../../types';
+import OfertaMedia, { esVideo } from '../../components/OfertaMedia';
 import * as Location from 'expo-location';
 import { File as ExpoFile } from 'expo-file-system';
 
@@ -39,6 +42,8 @@ const MODELOS_TRANSCRIPCION = ['openai/gpt-4o-mini-transcribe', 'openai/whisper-
 const DURACION_MINIMA_MS = 700;
 const DURACION_MAXIMA_MS = 30000;
 const UMBRAL_CANCELAR_PX = 90;
+const ANCHO_TARJETA_MARQUESINA = 172;
+const GAP_MARQUESINA = 12;
 
 // Frases que los modelos inventan cuando solo hay silencio o ruido.
 const esAlucinacion = (texto: string): boolean => {
@@ -138,7 +143,8 @@ const mediaTypeDesdeUri = (uri: string): string => {
 export default function ClientePerfil() {
   const router = useRouter();
   const { user, logout, isComercio } = useAuth();
-  const { comercios } = useBusiness();
+  const { comercios, ofertas } = useBusiness();
+  const { width: anchoVentana } = useWindowDimensions();
 
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchMode, setSearchMode] = useState<'ofertas' | 'comercios'>('ofertas');
@@ -187,6 +193,53 @@ export default function ClientePerfil() {
   }, [isRecording, pulso]);
 
   const firstName = user?.name?.split(' ')[0] || user?.name || 'Usuario';
+
+  // Marquesina de ofertas: activas mezcladas al azar (se remezcla solo cuando
+  // cambia el conjunto de ofertas, no en cada render).
+  const idsOfertas = ofertas.map(o => o.id).join(',');
+  const ofertasAleatorias = useMemo<Oferta[]>(() => {
+    const ahora = new Date();
+    const activas = ofertas.filter(o => !o.vigenciaFin || new Date(o.vigenciaFin) > ahora);
+    const mezcladas = [...activas];
+    for (let i = mezcladas.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [mezcladas[i], mezcladas[j]] = [mezcladas[j], mezcladas[i]];
+    }
+    return mezcladas;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsOfertas]);
+
+  const anchoConjunto = ofertasAleatorias.length * (ANCHO_TARJETA_MARQUESINA + GAP_MARQUESINA);
+  const copiasMarquesina = ofertasAleatorias.length === 0 ? 0 : Math.min(6, Math.max(2, Math.ceil(anchoVentana / Math.max(1, anchoConjunto)) + 1));
+  const desplazamiento = useRef(new Animated.Value(0)).current;
+  const animacionMarquesina = useRef<Animated.CompositeAnimation | null>(null);
+
+  useEffect(() => {
+    desplazamiento.setValue(0);
+    if (anchoConjunto === 0) return;
+    const anim = Animated.loop(
+      Animated.timing(desplazamiento, {
+        toValue: -anchoConjunto,
+        duration: Math.max(6000, anchoConjunto * 28),
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+    animacionMarquesina.current = anim;
+    anim.start();
+    return () => { anim.stop(); animacionMarquesina.current = null; };
+  }, [anchoConjunto, desplazamiento]);
+
+  const pausarMarquesina = () => animacionMarquesina.current?.stop();
+  const reanudarMarquesina = () => animacionMarquesina.current?.start();
+
+  const abrirOfertaMarquesina = (oferta: Oferta) => {
+    if (oferta.comercioId) {
+      router.push(`/cliente/ofertas-comercio?id=${oferta.comercioId}` as any);
+    } else {
+      router.push({ pathname: '/cliente/buscar-ofertas' as any, params: { q: oferta.titulo } });
+    }
+  };
 
   const handleSearch = () => {
     if (searchQuery.trim()) {
@@ -719,6 +772,52 @@ export default function ClientePerfil() {
               </TouchableOpacity>
             </View>
           </View>
+
+          <View style={styles.marquesinaSeccion}>
+            <Text style={styles.marquesinaTitulo}>Ofertas para vos</Text>
+            {ofertasAleatorias.length === 0 ? (
+              <Text style={styles.marquesinaVacio}>
+                Todavía no hay ofertas activas. Cuando los comercios carguen ofertas, van a ir corriendo por acá.
+              </Text>
+            ) : (
+              <View style={styles.marquesinaViewport}>
+                <Animated.View style={[styles.marquesinaFila, { transform: [{ translateX: desplazamiento }] }]}>
+                  {Array.from({ length: copiasMarquesina }).flatMap((_, copia) =>
+                    ofertasAleatorias.map((oferta) => (
+                      <TouchableOpacity
+                        key={`${copia}-${oferta.id}`}
+                        style={styles.marquesinaTarjeta}
+                        activeOpacity={0.85}
+                        onPressIn={pausarMarquesina}
+                        onPressOut={reanudarMarquesina}
+                        onPress={() => abrirOfertaMarquesina(oferta)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${oferta.titulo}, $${oferta.precio}, ${oferta.comercioNombre}`}
+                      >
+                        <View style={styles.marquesinaMedia}>
+                          <View style={styles.marquesinaMediaFondo}>
+                            {oferta.imagenUrl && esVideo(oferta.imagenUrl) ? (
+                              <Play size={28} color="#1a2332" />
+                            ) : (
+                              <Tag size={28} color="#9db4d4" />
+                            )}
+                          </View>
+                          {!!oferta.imagenUrl && !esVideo(oferta.imagenUrl) && (
+                            <OfertaMedia uri={oferta.imagenUrl} style={styles.marquesinaImagen} />
+                          )}
+                        </View>
+                        <View style={styles.marquesinaContenido}>
+                          <Text style={styles.marquesinaOfertaTitulo} numberOfLines={2}>{oferta.titulo}</Text>
+                          <Text style={styles.marquesinaPrecio}>${Number(oferta.precio || 0).toLocaleString('es-AR')}</Text>
+                          <Text style={styles.marquesinaComercio} numberOfLines={1}>{oferta.comercioNombre}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))
+                  )}
+                </Animated.View>
+              </View>
+            )}
+          </View>
         </ScrollView>
 
         <SafeAreaView edges={['bottom']} style={styles.tabBarWrap}>
@@ -913,6 +1012,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   actionTitle: { fontSize: 12, fontWeight: '600' as const, color: '#1a2332', textAlign: 'center' },
+  marquesinaSeccion: { paddingHorizontal: 20, paddingBottom: 24 },
+  marquesinaTitulo: { fontSize: 16, fontWeight: '700' as const, color: '#1a2332', marginBottom: 12 },
+  marquesinaVacio: { fontSize: 13, color: '#6b7280', lineHeight: 19 },
+  marquesinaViewport: { overflow: 'hidden' },
+  marquesinaFila: { flexDirection: 'row', gap: GAP_MARQUESINA },
+  marquesinaTarjeta: {
+    width: ANCHO_TARJETA_MARQUESINA,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+    overflow: 'hidden',
+  },
+  marquesinaMedia: { width: ANCHO_TARJETA_MARQUESINA, height: 110, backgroundColor: '#e8eefc' },
+  marquesinaMediaFondo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  marquesinaImagen: { width: ANCHO_TARJETA_MARQUESINA, height: 110 },
+  marquesinaContenido: { padding: 10, gap: 2 },
+  marquesinaOfertaTitulo: { fontSize: 13, fontWeight: '600' as const, color: '#111', minHeight: 32 },
+  marquesinaPrecio: { fontSize: 16, fontWeight: '700' as const, color: '#059669' },
+  marquesinaComercio: { fontSize: 11, color: '#6b7280' },
   mapaButton: {
     marginTop: 8,
     flexDirection: 'row',
