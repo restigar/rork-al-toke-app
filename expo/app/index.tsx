@@ -261,6 +261,12 @@ export default function LandingPage() {
         style={StyleSheet.absoluteFill}
         resizeMode="cover"
       />
+      <LinearGradient
+        pointerEvents="none"
+        colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.85)', '#ffffff']}
+        locations={[0, 0.35, 0.7]}
+        style={styles.bottomFade}
+      />
       <View style={styles.container}>
         {PINES.map((p, i) => (
           <View
@@ -304,7 +310,6 @@ export default function LandingPage() {
                 d={d}
                 stroke="#2f7be5"
                 strokeWidth={3.5}
-                strokeDasharray="1 9"
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 fill="none"
@@ -354,7 +359,7 @@ export default function LandingPage() {
                   <User size={26} color="#fff" />
                 </View>
                 <Text style={styles.registerButtonText}>{t('client')}</Text>
-                <Text style={styles.registerSub} numberOfLines={2}>{t('clientSub')}</Text>
+                <Text style={styles.registerSub}>{t('clientSub')}</Text>
               </LinearGradient>
             </TouchableOpacity>
 
@@ -368,7 +373,7 @@ export default function LandingPage() {
                   <Store size={26} color="#fff" />
                 </View>
                 <Text style={styles.registerButtonText}>{t('business')}</Text>
-                <Text style={styles.registerSub} numberOfLines={2}>{t('businessSub')}</Text>
+                <Text style={styles.registerSub}>{t('businessSub')}</Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -579,7 +584,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingBottom: 80,
+    paddingBottom: 30,
+  },
+  bottomFade: {
+    position: 'absolute' as const,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '48%',
   },
   logoContainer: {
     alignItems: 'center',
@@ -603,13 +615,15 @@ const styles = StyleSheet.create({
     gap: 14,
     width: '100%',
     maxWidth: 340,
+    marginTop: 30,
   },
   cardWrapper: {
     flex: 1,
   },
   registerButton: {
-    height: 140,
-    paddingHorizontal: 12,
+    minHeight: 150,
+    paddingVertical: 16,
+    paddingHorizontal: 10,
     justifyContent: 'center',
     borderRadius: 24,
     alignItems: 'center',
@@ -635,11 +649,11 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 19,
     fontWeight: 'bold' as const,
+    textAlign: 'center',
   },
   registerSub: {
-    height: 32,
-    color: 'rgba(255,255,255,0.9)',
-    fontSize: 13,
+    color: 'rgba(255,255,255,0.95)',
+    fontSize: 12,
     textAlign: 'center',
   },
   modalOverlay: {
