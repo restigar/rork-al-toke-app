@@ -608,42 +608,7 @@ export default function ClientePerfil() {
                   style={styles.logo}
                   resizeMode="contain"
                 />
-                <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-                  <LogOut size={20} color="#fff" />
-                  {isComercio && (
-                    <Text style={styles.logoutButtonText}>Volver al perfil de comercio</Text>
-                  )}
-                </TouchableOpacity>
               </View>
-            </View>
-            <View style={styles.headerButtons}>
-              {!isComercio && (
-                <>
-                  <TouchableOpacity
-                    style={styles.iconButton}
-                    onPress={() => router.push('/cliente/editar-perfil' as any)}
-                  >
-                    <Settings size={22} color="#fff" />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.iconButton}
-                    onPress={() => {
-                      const phoneNumber = '5493756441056';
-                      Linking.openURL(`https://wa.me/${phoneNumber}`);
-                    }}
-                  >
-                    <MessageCircle size={22} color="#fff" />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.iconButton}
-                    onPress={() => {
-                      Linking.openURL('mailto:info@al-toke.com');
-                    }}
-                  >
-                    <Mail size={22} color="#fff" />
-                  </TouchableOpacity>
-                </>
-              )}
             </View>
           </View>
         </View>
@@ -686,25 +651,6 @@ export default function ClientePerfil() {
               >
                 <Tag size={18} color="#fff" />
                 <Text style={styles.cargarOfertaButtonText}>Cargar Oferta del Día</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.mapaButton, abriendoMapa && styles.mapaButtonCargando]}
-                onPress={abrirMapaComerciosCercanos}
-                disabled={abriendoMapa}
-              >
-                {abriendoMapa ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Map size={18} color="#fff" />
-                )}
-                <Text style={styles.mapaButtonText} numberOfLines={1}>
-                  {abriendoMapa
-                    ? 'Buscando en el mapa...'
-                    : searchQuery.trim()
-                      ? `Ver en Mapa: ${searchQuery.trim()}`
-                      : 'Ver Comercios en Mapa'}
-                </Text>
               </TouchableOpacity>
             </View>
 
@@ -766,9 +712,61 @@ export default function ClientePerfil() {
               </View>
             )}
 
-
+            <TouchableOpacity
+              style={[styles.mapaButton, abriendoMapa && styles.mapaButtonCargando]}
+              onPress={abrirMapaComerciosCercanos}
+              disabled={abriendoMapa}
+              >
+              {abriendoMapa ? (
+                <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                <Map size={18} color="#fff" />
+                )}
+              <Text style={styles.mapaButtonText} numberOfLines={1}>
+                {abriendoMapa
+                    ? 'Buscando en el mapa...'
+                    : searchQuery.trim()
+                      ? `Ver en Mapa: ${searchQuery.trim()}`
+                      : 'Ver Comercios en Mapa'}
+              </Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
+
+        <SafeAreaView edges={['bottom']} style={styles.tabBarWrap}>
+          <View style={styles.tabBar}>
+            {!isComercio && (
+              <>
+                <TouchableOpacity style={styles.tabItem} onPress={() => router.push('/cliente/editar-perfil' as any)}>
+                  <Settings size={24} color="#1a2332" />
+                  <Text style={styles.tabTextChica} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>Configuración</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.tabItem}
+                  onPress={() => {
+                    Linking.openURL('https://wa.me/5493756441056');
+                  }}
+                >
+                  <MessageCircle size={24} color="#1a2332" />
+                  <Text style={styles.tabText}>WhatsApp</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.tabItem}
+                  onPress={() => {
+                    Linking.openURL('mailto:info@al-toke.com');
+                  }}
+                >
+                  <Mail size={24} color="#1a2332" />
+                  <Text style={styles.tabText}>Correo</Text>
+                </TouchableOpacity>
+              </>
+            )}
+            <TouchableOpacity style={styles.tabItem} onPress={handleLogout}>
+              <LogOut size={24} color="#1a2332" />
+              <Text style={styles.tabText}>{isComercio ? 'Volver' : 'Salir'}</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
       </SafeAreaView>
     </View>
   );
@@ -861,7 +859,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     paddingHorizontal: 20,
-    borderRadius: 12,
+    borderRadius: 5,
     borderWidth: 2,
     borderColor: '#d1d5db',
     alignItems: 'center',
@@ -910,7 +908,13 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '600' as const,
   },
+  tabBarWrap: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#e5e7eb' },
+  tabBar: { flexDirection: 'row', paddingTop: 8, paddingBottom: 4 },
+  tabItem: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 4 },
+  tabText: { fontSize: 11, color: '#1a2332', fontWeight: '500' as const, textAlign: 'center' },
+  tabTextChica: { fontSize: 9, color: '#1a2332', fontWeight: '500' as const, textAlign: 'center' },
   mapaButton: {
+    marginTop: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
