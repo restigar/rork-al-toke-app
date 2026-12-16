@@ -869,7 +869,7 @@ const styles = StyleSheet.create({
   },
   header: {
     padding: 20,
-    paddingBottom: 24,
+    paddingBottom: 8,
     backgroundColor: '#fff',
   },
   headerContent: {
@@ -879,7 +879,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 16,
+    marginBottom: 0,
   },
   leftSection: {
     flex: 1,
@@ -928,7 +928,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   searchSection: {
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 20,
   },
   greeting: {
     fontSize: 24,
