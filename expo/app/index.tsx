@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -10,7 +10,9 @@ import {
   ScrollView,
   Image,
   Linking,
+  useWindowDimensions,
 } from 'react-native';
+import Svg, { Path, Circle } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, Href } from 'expo-router';
 import { LogIn, User, Store, X, Eye, EyeOff, Fingerprint, MessageCircle, Mail, Utensils, ShoppingBag, Coffee, Pizza, Cross, PawPrint, Sandwich, Package, Wrench } from 'lucide-react-native';
@@ -44,6 +46,14 @@ export default function LandingPage() {
   const auth = useAuth();
   const { login, isBiometricEnabled, isBiometricAvailable, authenticateWithBiometric, showLocationPrompt, requestLocationPermission, skipLocationPermission, enableBiometric, getCredentials } = auth;
   const insets = useSafeAreaInsets();
+  const { width: winW, height: winH } = useWindowDimensions();
+  const logoRef = useRef<any>(null);
+  const [logoBox, setLogoBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const measureLogo = () => {
+    logoRef.current?.measureInWindow((x: number, y: number, w: number, h: number) => {
+      if (w > 0) setLogoBox({ x, y, w, h });
+    });
+  };
   const [showLoginModal, setShowLoginModal] = useState<boolean>(false);
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -261,12 +271,27 @@ export default function LandingPage() {
             <p.Icon size={18} color="#fff" />
           </View>
         ))}
-        <View pointerEvents="none" style={styles.dotRoute}>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <View key={i} style={styles.routeDot} />
-          ))}
-          <View style={styles.youDot} />
-        </View>
+        {logoBox && (() => {
+          const sx = logoBox.x + logoBox.w * 0.66;
+          const sy = logoBox.y + logoBox.h * 0.3;
+          const ex = winW * 0.08 + 18;
+          const ey = winH * 0.14 + 18;
+          const cx = (sx + ex) / 2 + 30;
+          const cy = (sy + ey) / 2 - 10;
+          return (
+            <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width={winW} height={winH}>
+              <Path
+                d={`M ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`}
+                stroke="#2f7be5"
+                strokeWidth={3}
+                strokeDasharray="2 8"
+                strokeLinecap="round"
+                fill="none"
+              />
+              <Circle cx={sx} cy={sy} r={7} fill="#2f7be5" stroke="#fff" strokeWidth={3} />
+            </Svg>
+          );
+        })()}
 
         <View style={[styles.languageSelector, { top: insets.top + 12 }]}>
           <LanguageSelector />
@@ -282,11 +307,13 @@ export default function LandingPage() {
 
         <View style={styles.content}>
           <View style={styles.logoContainer}>
-            <Image
-              source={{ uri: 'https://i.imgur.com/zpjLZai.png' }}
-              style={styles.logoImage}
-              resizeMode="contain"
-            />
+            <View ref={logoRef} onLayout={() => setTimeout(measureLogo, 50)} collapsable={false}>
+              <Image
+                source={require('../assets/images/logo-altoke.png')}
+                style={styles.logoImage}
+                resizeMode="contain"
+              />
+            </View>
             <Text style={styles.tagline}>{t('welcome')}</Text>
           </View>
 
@@ -306,7 +333,7 @@ export default function LandingPage() {
                   <User size={34} color="#fff" />
                 </View>
                 <Text style={styles.registerButtonText}>{t('client')}</Text>
-                <Text style={styles.registerSub}>{t('clientSub')}</Text>
+                <Text style={styles.registerSub} numberOfLines={2}>{t('clientSub')}</Text>
               </LinearGradient>
             </TouchableOpacity>
 
@@ -320,7 +347,7 @@ export default function LandingPage() {
                   <Store size={34} color="#fff" />
                 </View>
                 <Text style={styles.registerButtonText}>{t('business')}</Text>
-                <Text style={styles.registerSub}>{t('businessSub')}</Text>
+                <Text style={styles.registerSub} numberOfLines={2}>{t('businessSub')}</Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -539,7 +566,7 @@ const styles = StyleSheet.create({
   },
   logoImage: {
     width: 300,
-    height: 130,
+    height: 129,
     marginBottom: 8,
   },
   tagline: {
@@ -560,8 +587,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   registerButton: {
-    paddingVertical: 24,
+    height: 190,
     paddingHorizontal: 12,
+    justifyContent: 'center',
     borderRadius: 24,
     alignItems: 'center',
     gap: 8,
@@ -588,6 +616,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold' as const,
   },
   registerSub: {
+    height: 34,
     color: 'rgba(255,255,255,0.9)',
     fontSize: 13,
     textAlign: 'center',
