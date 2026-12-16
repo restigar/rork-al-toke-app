@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image, Linking, Modal, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   LogOut,
   Store,
@@ -64,6 +65,16 @@ export default function ComercioDashboard() {
 
       <ScrollView style={styles.content} contentContainerStyle={{ paddingBottom: 24 }}>
         <View style={styles.profileCard}>
+          {comercio?.fotoPerfil ? (
+            <>
+              <Image source={{ uri: comercio.fotoPerfil }} style={styles.fondoFoto} resizeMode="cover" />
+              <LinearGradient
+                colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.1)', 'rgba(255,255,255,0.8)']}
+                locations={[0, 0.45, 0.75]}
+                style={styles.fondoFoto}
+              />
+            </>
+          ) : null}
           <View style={styles.profileHeader}>
             {comercio?.fotoPerfil ? (
               <Image source={{ uri: comercio.fotoPerfil }} style={styles.avatarImage} />
@@ -228,13 +239,14 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     overflow: 'hidden',
   },
+  fondoFoto: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   profileHeader: { alignItems: 'center', marginBottom: 16 },
   avatarContainer: {
     width: 80, height: 80, borderRadius: 40, backgroundColor: '#e5e9f0',
     alignItems: 'center', justifyContent: 'center', marginBottom: 10,
   },
   avatarImage: { width: 80, height: 80, borderRadius: 40, marginBottom: 10 },
-  profileInfo: { alignItems: 'center' },
+  profileInfo: { alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.85)', paddingHorizontal: 16, paddingVertical: 4, borderRadius: 12 },
   profileName: { fontSize: 20, fontWeight: 'bold' as const, color: '#111', marginBottom: 2 },
   profileNumber: { fontSize: 14, color: '#6b7280' },
   actionsScroll: { flexGrow: 0 },
