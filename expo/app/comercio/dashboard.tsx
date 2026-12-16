@@ -128,7 +128,7 @@ export default function ComercioDashboard() {
           </TouchableOpacity>
           <TouchableOpacity style={styles.tabItem} onPress={() => router.push('/comercio/editar-perfil' as any)}>
             <Settings size={24} color="#1a2332" />
-            <Text style={styles.tabText}>Configuración</Text>
+            <Text style={styles.tabTextChica} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>Configuración</Text>
           </TouchableOpacity>
           <View style={styles.tabLogo}>
             <Image
@@ -171,6 +171,16 @@ export default function ComercioDashboard() {
             >
               <Mail size={22} color="#EA4335" />
               <Text style={styles.contactButtonText}>Correo</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.logoutButton}
+              onPress={() => {
+                setMenuAbierto(false);
+                void handleLogout();
+              }}
+            >
+              <LogOut size={22} color="#dc2626" />
+              <Text style={styles.logoutButtonText}>Cerrar sesión</Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>
@@ -261,6 +271,7 @@ const styles = StyleSheet.create({
   tabLogo: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   tabLogoImage: { width: 76, height: 40 },
   tabText: { fontSize: 11, color: '#1a2332', fontWeight: '500' as const, textAlign: 'center' },
+  tabTextChica: { fontSize: 9, color: '#1a2332', fontWeight: '500' as const, textAlign: 'center' },
   modalFondo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   modalHoja: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 12 },
   modalTitulo: { fontSize: 18, fontWeight: 'bold' as const, color: '#111', marginBottom: 4 },
@@ -269,4 +280,9 @@ const styles = StyleSheet.create({
     borderWidth: 2, borderColor: '#e5e7eb', padding: 16, borderRadius: 12, gap: 12,
   },
   contactButtonText: { fontSize: 16, fontWeight: '600' as const, color: '#374151' },
+  logoutButton: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#fef2f2',
+    borderWidth: 2, borderColor: '#fecaca', padding: 16, borderRadius: 12, gap: 12,
+  },
+  logoutButtonText: { fontSize: 16, fontWeight: '600' as const, color: '#dc2626' },
 });
