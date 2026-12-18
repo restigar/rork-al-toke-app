@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import AVFoundation
 
 /// Publicación de ofertas: la vigencia respeta el horario de apertura/cierre
 /// del comercio en las fechas elegidas (misma lógica que la app Expo).
@@ -14,6 +15,7 @@ struct CargarOfertaView: View {
     @State private var vigenciaFin = Date()
     @State private var imagenItem: PhotosPickerItem?
     @State private var imagen: UIImage?
+    @State private var videoURL: URL?
     @State private var isLoading = false
     @State private var mensajeError: String?
     @State private var publicacionExitosa: String?
@@ -63,7 +65,7 @@ struct CargarOfertaView: View {
                     }
                     .accessibilityLabel("Seleccionar fecha de fin")
 
-                FieldLabel(text: "Imagen de la oferta (opcional)")
+                FieldLabel(text: "Foto o video de la oferta (opcional, video hasta 30 s)")
                 imagenPicker
 
                 if let mensajeError {
@@ -110,9 +112,13 @@ struct CargarOfertaView: View {
                     .frame(maxWidth: .infinity)
                     .clipped()
                     .clipShape(.rect(cornerRadius: 12))
+            } else if let videoURL {
+                OfertaMediaView(url: videoURL.absoluteString, height: 180)
+                    .clipShape(.rect(cornerRadius: 12))
             }
-            PhotosPicker(selection: $imagenItem, matching: .images) {
-                Label(imagen == nil ? "Seleccionar imagen" : "Cambiar imagen", systemImage: "photo")
+            PhotosPicker(selection: $imagenItem, matching: .any(of: [.images, .videos])) {
+                Label(imagen == nil && videoURL == nil ? "Seleccionar foto o video" : "Cambiar foto o video",
+                      systemImage: "photo.on.rectangle")
                     .font(.system(size: 14, weight: .medium))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
@@ -125,11 +131,30 @@ struct CargarOfertaView: View {
             }
         }
         .onChange(of: imagenItem) {
-            Task {
-                if let data = try? await imagenItem?.loadTransferable(type: Data.self) {
-                    imagen = UIImage(data: data)
-                }
+            Task { await procesarSeleccion() }
+        }
+    }
+
+    private func procesarSeleccion() async {
+        guard let item = imagenItem else { return }
+        mensajeError = nil
+        let esVideo = item.supportedContentTypes.contains { $0.conforms(to: .movie) }
+        if esVideo {
+            guard let video = try? await item.loadTransferable(type: VideoElegido.self) else {
+                mensajeError = "No se pudo leer el video. Volvé a elegirlo."
+                return
             }
+            let duracion = (try? await AVURLAsset(url: video.url).load(.duration).seconds) ?? 0
+            if duracion > 30.5 {
+                mensajeError = "El video dura más de 30 segundos. Elegí uno más corto."
+                imagenItem = nil
+                return
+            }
+            imagen = nil
+            videoURL = video.url
+        } else if let data = try? await item.loadTransferable(type: Data.self) {
+            videoURL = nil
+            imagen = UIImage(data: data)
         }
     }
 
@@ -166,7 +191,15 @@ struct CargarOfertaView: View {
         )
 
         do {
-            if let imagen, let data = imagen.jpegData(compressionQuality: 0.7) {
+            if let videoURL {
+                let data = try Data(contentsOf: videoURL, options: .mappedIfSafe)
+                guard data.count <= 50 * 1024 * 1024 else {
+                    throw SupabaseService.ServiceError(message: "El video supera los 50 MB permitidos.")
+                }
+                let ext = videoURL.pathExtension.lowercased() == "mp4" ? "mp4" : "mov"
+                oferta.imagenUrl = try await SupabaseService.subirMediaOferta(
+                    data: data, ext: ext, contentType: ext == "mp4" ? "video/mp4" : "video/quicktime")
+            } else if let imagen, let data = imagen.jpegData(compressionQuality: 0.7) {
                 oferta.imagenUrl = try await SupabaseService.subirMediaOferta(data: data)
             }
             try await SupabaseService.saveOferta(oferta)
@@ -277,7 +310,11 @@ struct OfertaAdminRow: View {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(Color(hex: "#f3f4f6"))
                     .frame(width: 64, height: 64)
-                if let url = URL(string: oferta.imagenUrl) {
+                if OfertaMediaView.esVideo(oferta.imagenUrl) {
+                    Image(systemName: "play.rectangle.fill")
+                        .font(.system(size: 26))
+                        .foregroundStyle(.brand)
+                } else if let url = URL(string: oferta.imagenUrl) {
                     AsyncImage(url: url) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFill()

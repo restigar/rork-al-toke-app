@@ -1,92 +1,86 @@
 import SwiftUI
 
-/// Pantalla de bienvenida con selección de rol y modal de inicio de sesión.
+/// Pantalla de bienvenida (igual a la de Expo): mapa de fondo, logo y tarjetas Cliente/Comercio.
 struct WelcomeView: View {
     @Environment(AppState.self) private var appState
     @State private var showLogin = false
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                Spacer()
+            ZStack {
+                Color.white.ignoresSafeArea()
+                Image("mapa_fondo")
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                LinearGradient(
+                    stops: [
+                        .init(color: .white.opacity(0), location: 0),
+                        .init(color: .white.opacity(0.85), location: 0.35),
+                        .init(color: .white, location: 0.7),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .mask(alignment: .bottom) { Rectangle().frame(height: 460) }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
 
-                // Logo
-                VStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(.mint.opacity(0.25))
-                            .frame(width: 110, height: 110)
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 52))
+                VStack(spacing: 0) {
+                    HStack {
+                        Spacer()
+                        Button { showLogin = true } label: {
+                            Label("Iniciar sesión", systemImage: "arrow.right.to.line")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 12)
+                                .background(Color.brand)
+                                .clipShape(.rect(cornerRadius: 16))
+                                .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+
+                    Spacer()
+
+                    VStack(spacing: 8) {
+                        Image("logo_altoke")
+                            .resizable().scaledToFit()
+                            .frame(width: 190, height: 82)
+                        Text("Lo que buscás, está cerca de vos")
+                            .font(.system(size: 26, weight: .heavy))
                             .foregroundStyle(.brand)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 300)
                     }
-                    Text("Al Toke")
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundStyle(.brand)
-                    Text("Las mejores ofertas de tu barrio, al instante")
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(.appText)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 20)
 
-                Spacer()
-
-                // Botones de registro por rol
-                HStack(spacing: 20) {
-                    NavigationLink {
-                        RegistroClienteView()
-                    } label: {
-                        VStack(spacing: 12) {
-                            Image(systemName: "person.fill")
-                                .font(.system(size: 40))
-                            Text("Soy Cliente")
-                                .font(.system(size: 18, weight: .bold))
+                    HStack(spacing: 14) {
+                        NavigationLink { RegistroClienteView() } label: {
+                            tarjeta(icono: "person.fill", titulo: "Cliente", sub: "Buscá comercios y servicios")
+                                .background(LinearGradient(colors: [Color(hex: "#7fd6c2"), Color(hex: "#3fb8b0")],
+                                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .clipShape(.rect(cornerRadius: 24))
+                                .shadow(color: .black.opacity(0.2), radius: 10, y: 6)
                         }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 34)
-                        .background(Color(hex: "#9dd9c1"))
-                        .clipShape(.rect(cornerRadius: 20))
-                        .shadow(color: .black.opacity(0.3), radius: 8, x: 0, y: 4)
-                    }
-                    NavigationLink {
-                        RegistroComercioView()
-                    } label: {
-                        VStack(spacing: 12) {
-                            Image(systemName: "storefront.fill")
-                                .font(.system(size: 40))
-                            Text("Soy Comercio")
-                                .font(.system(size: 18, weight: .bold))
+                        NavigationLink { RegistroComercioView() } label: {
+                            tarjeta(icono: "storefront.fill", titulo: "Comercio", sub: "Sumá tu local y vendé")
+                                .background(Color.brand)
+                                .clipShape(.rect(cornerRadius: 24))
+                                .shadow(color: .black.opacity(0.2), radius: 10, y: 6)
                         }
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 34)
-                        .background(Color.brand)
-                        .clipShape(.rect(cornerRadius: 20))
-                        .shadow(color: .black.opacity(0.3), radius: 8, x: 0, y: 4)
                     }
+                    .frame(maxWidth: 340)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 30)
+
+                    Spacer()
+
+                    AppFooter()
                 }
-                .padding(.horizontal, 20)
-
-                Button {
-                    showLogin = true
-                } label: {
-                    Label("Iniciar sesión", systemImage: "person.badge.key.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 11)
-                        .background(Color.brand)
-                        .clipShape(.capsule)
-                }
-                .padding(.top, 28)
-
-                Spacer(minLength: 12)
-
-                AppFooter()
             }
-            .background(Color.appBackground)
             .navigationBarHidden(true)
             .sheet(isPresented: $showLogin) {
                 LoginSheet()
@@ -95,6 +89,26 @@ struct WelcomeView: View {
             }
         }
         .tint(.brand)
+    }
+
+    private func tarjeta(icono: String, titulo: String, sub: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icono)
+                .font(.system(size: 24))
+                .foregroundStyle(.white)
+                .frame(width: 48, height: 48)
+                .background(.white.opacity(0.2), in: .circle)
+            Text(titulo)
+                .font(.system(size: 19, weight: .bold))
+            Text(sub)
+                .font(.system(size: 12))
+                .opacity(0.95)
+                .multilineTextAlignment(.center)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity)
+        .frame(height: 165)
     }
 }
 

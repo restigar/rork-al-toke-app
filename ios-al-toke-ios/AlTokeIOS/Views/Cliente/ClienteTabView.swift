@@ -22,12 +22,25 @@ struct ClienteTabView: View {
 struct ClienteHomeView: View {
     @Environment(AppState.self) private var appState
     @State private var comercios: [UserProfile] = []
+    @State private var ofertas: [Oferta] = []
     @State private var isLoading = true
     @State private var searchText = ""
     @State private var soloAbiertos = false
     @State private var mensajeError: String?
 
     private var locationManager: LocationManager { LocationManager.shared }
+
+    private var consulta: String { searchText.trimmingCharacters(in: .whitespaces).lowercased() }
+
+    /// Ofertas vigentes que coinciden con la búsqueda.
+    private var ofertasCoincidentes: [Oferta] {
+        guard !consulta.isEmpty else { return [] }
+        return ofertas.filter {
+            $0.titulo.lowercased().contains(consulta)
+                || $0.descripcion.lowercased().contains(consulta)
+                || $0.comercioNombre.lowercased().contains(consulta)
+        }
+    }
 
     /// Comercios filtrados y ordenados por distancia si hay ubicación.
     private var resultados: [ComercioConDistancia] {
@@ -40,10 +53,12 @@ struct ClienteHomeView: View {
         }
         if !searchText.isEmpty {
             let query = searchText.lowercased()
+            let conOferta = Set(ofertasCoincidentes.map(\.comercioId))
             lista = lista.filter {
                 $0.comercio.nombreMostrado.lowercased().contains(query)
                     || $0.comercio.rubro.lowercased().contains(query)
                     || $0.comercio.subRubro.lowercased().contains(query)
+                    || conOferta.contains($0.comercio.id)
             }
         }
         if soloAbiertos {
@@ -87,7 +102,7 @@ struct ClienteHomeView: View {
                     }
                     .padding(32)
                     Spacer()
-                } else if resultados.isEmpty {
+                } else if resultados.isEmpty && ofertasCoincidentes.isEmpty {
                     Spacer()
                     VStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
@@ -99,15 +114,35 @@ struct ClienteHomeView: View {
                     }
                     Spacer()
                 } else {
-                    List(resultados) { item in
-                        NavigationLink {
-                            ComercioDetailView(comercio: item.comercio)
-                        } label: {
-                            ComercioRow(item: item)
+                    List {
+                        if !resultados.isEmpty {
+                            Section {
+                                ForEach(resultados) { item in
+                                    NavigationLink {
+                                        ComercioDetailView(comercio: item.comercio)
+                                    } label: {
+                                        ComercioRow(item: item)
+                                    }
+                                    .listRowSeparator(.hidden)
+                                    .listRowBackground(Color.clear)
+                                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                }
+                            } header: {
+                                if !consulta.isEmpty { Text("Comercios").font(.system(size: 15, weight: .bold)) }
+                            }
                         }
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                        if !ofertasCoincidentes.isEmpty {
+                            Section {
+                                ForEach(ofertasCoincidentes) { oferta in
+                                    OfertaCard(oferta: oferta)
+                                        .listRowSeparator(.hidden)
+                                        .listRowBackground(Color.clear)
+                                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                }
+                            } header: {
+                                Text("Ofertas").font(.system(size: 15, weight: .bold))
+                            }
+                        }
                     }
                     .listStyle(.plain)
                 }
@@ -118,7 +153,7 @@ struct ClienteHomeView: View {
             .toolbarBackground(Color.brand, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
-            .searchable(text: $searchText, prompt: "Buscar comercios, rubros...")
+            .searchable(text: $searchText, prompt: "Buscar comercios, rubros u ofertas...")
             .task { await cargarComercios() }
             .refreshable { await cargarComercios() }
         }
@@ -168,6 +203,7 @@ struct ClienteHomeView: View {
         mensajeError = nil
         do {
             comercios = try await SupabaseService.fetchComercios()
+            ofertas = (try? await SupabaseService.fetchOfertasVigentes()) ?? []
         } catch {
             mensajeError = SupabaseService.mensajeAmigable(error)
         }

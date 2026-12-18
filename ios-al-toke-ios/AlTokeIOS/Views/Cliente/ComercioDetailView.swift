@@ -242,17 +242,8 @@ struct OfertaCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let url = URL(string: oferta.imagenUrl) {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        Color(hex: "#f3f4f6")
-                    }
-                }
-                .frame(height: 150)
-                .frame(maxWidth: .infinity)
-                .clipped()
+            if !oferta.imagenUrl.isEmpty {
+                OfertaMediaView(url: oferta.imagenUrl, height: OfertaMediaView.esVideo(oferta.imagenUrl) ? 200 : 150)
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text(oferta.titulo)
