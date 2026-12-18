@@ -18,5 +18,11 @@
 import Foundation
 
 enum Config {
-    nonisolated static let allValues: [String: String] = [:]
+    nonisolated static let EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY = ""
+    nonisolated static let EXPO_PUBLIC_TOOLKIT_URL = "https://toolkit.rork.com"
+
+    nonisolated static let allValues: [String: String] = [
+        "EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY": EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY,
+        "EXPO_PUBLIC_TOOLKIT_URL": EXPO_PUBLIC_TOOLKIT_URL,
+    ]
 }

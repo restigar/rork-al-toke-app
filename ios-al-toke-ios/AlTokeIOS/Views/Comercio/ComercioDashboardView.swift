@@ -167,6 +167,12 @@ struct ComercioDashboardView: View {
 
     private var botonesCuenta: some View {
         VStack(spacing: 2) {
+            NavigationLink {
+                MisArchivosView()
+            } label: {
+                filaInternaDashboard(icono: "folder.fill", texto: "Mis archivos", fondo: Color(hex: "#ffedd5"), colorIcono: .accentAmber)
+            }
+            Divider().padding(.leading, 56)
             fila(icono: "person.crop.circle", texto: "Editar perfil", fondo: .mint.opacity(0.18), colorIcono: .brand) {
                 showEditar = true
             }
@@ -214,8 +220,7 @@ struct ComercioDashboardView: View {
         }
     }
 
-    private func fila(icono: String, texto: String, fondo: Color, colorIcono: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func filaInternaDashboard(icono: String, texto: String, fondo: Color, colorIcono: Color) -> some View {
             HStack(spacing: 12) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8)
@@ -235,7 +240,10 @@ struct ComercioDashboardView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
-        }
+    }
+
+    private func fila(icono: String, texto: String, fondo: Color, colorIcono: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) { filaInternaDashboard(icono: icono, texto: texto, fondo: fondo, colorIcono: colorIcono) }
     }
 
     private func eliminarCuenta() async {

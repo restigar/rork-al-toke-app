@@ -4,6 +4,29 @@ import SwiftUI
 struct WelcomeView: View {
     @Environment(AppState.self) private var appState
     @State private var showLogin = false
+    @State private var showIdioma = false
+    @AppStorage("idiomaInicio") private var idioma = "es"
+
+    private struct Textos {
+        var login, welcome, client, clientSub, business, businessSub: String
+    }
+    private var textos: Textos {
+        switch idioma {
+        case "en": return Textos(login: "Sign in", welcome: "What you're looking for is close to you!", client: "Client", clientSub: "Find shops and services", business: "Business", businessSub: "Add your store and sell")
+        case "pt": return Textos(login: "Entrar", welcome: "O que você procura está perto de você!", client: "Cliente", clientSub: "Encontre lojas e serviços", business: "Comércio", businessSub: "Cadastre sua loja e venda")
+        case "fr": return Textos(login: "Se connecter", welcome: "Ce que vous cherchez est près de chez vous!", client: "Client", clientSub: "Trouvez commerces et services", business: "Commerce", businessSub: "Ajoutez votre magasin et vendez")
+        default: return Textos(login: "Iniciar sesión", welcome: "Lo que buscás, está cerca de vos", client: "Cliente", clientSub: "Buscá comercios y servicios", business: "Comercio", businessSub: "Sumá tu local y vendé")
+        }
+    }
+    private var bandera: String {
+        switch idioma { case "en": return "🇬🇧"; case "pt": return "🇧🇷"; case "fr": return "🇫🇷"; default: return "🇦🇷" }
+    }
+    private var pines: [(simbolo: String, x: CGFloat, y: CGFloat)] {
+        [("fork.knife", 0.08, 0.14), ("bag.fill", 0.62, 0.12), ("cup.and.saucer.fill", 0.84, 0.24),
+         ("🍕", 0.06, 0.34), ("cross.case.fill", 0.40, 0.06), ("pawprint.fill", 0.88, 0.44),
+         ("🥪", 0.04, 0.48), ("shippingbox.fill", 0.80, 0.56), ("wrench.fill", 0.12, 0.64)]
+    }
+
 
     var body: some View {
         NavigationStack {
@@ -27,11 +50,38 @@ struct WelcomeView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
 
+                GeometryReader { geo in
+                    ForEach(Array(pines.enumerated()), id: \.offset) { _, p in
+                        ZStack {
+                            Circle().fill(Color(hex: "#8fb4ea")).opacity(0.75)
+                                .frame(width: 36, height: 36)
+                                .overlay { Circle().stroke(Color.white.opacity(0.8), lineWidth: 2) }
+                            if p.simbolo.count > 1 {
+                                Text(p.simbolo).font(.system(size: 16))
+                            } else {
+                                Image(systemName: p.simbolo).font(.system(size: 15)).foregroundStyle(.white)
+                            }
+                        }
+                        .position(x: geo.size.width * p.x, y: geo.size.height * p.y)
+                    }
+                }
+                .allowsHitTesting(false)
+
                 VStack(spacing: 0) {
                     HStack {
+                        Button { showIdioma = true } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "globe").font(.system(size: 17)).foregroundStyle(.brand)
+                                Text(bandera).font(.system(size: 17))
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 10)
+                            .background(Color.white.opacity(0.95))
+                            .clipShape(.rect(cornerRadius: 14))
+                            .overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.brand, lineWidth: 1.5) }
+                        }
                         Spacer()
                         Button { showLogin = true } label: {
-                            Label("Iniciar sesión", systemImage: "arrow.right.to.line")
+                            Label(textos.login, systemImage: "arrow.right.to.line")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 18)
@@ -50,7 +100,7 @@ struct WelcomeView: View {
                         Image("logo_altoke")
                             .resizable().scaledToFit()
                             .frame(width: 190, height: 82)
-                        Text("Lo que buscás, está cerca de vos")
+                        Text(textos.welcome)
                             .font(.system(size: 26, weight: .heavy))
                             .foregroundStyle(.brand)
                             .multilineTextAlignment(.center)
@@ -59,14 +109,14 @@ struct WelcomeView: View {
 
                     HStack(spacing: 14) {
                         NavigationLink { RegistroClienteView() } label: {
-                            tarjeta(icono: "person.fill", titulo: "Cliente", sub: "Buscá comercios y servicios")
+                            tarjeta(icono: "person.fill", titulo: textos.client, sub: textos.clientSub)
                                 .background(LinearGradient(colors: [Color(hex: "#7fd6c2"), Color(hex: "#3fb8b0")],
                                                            startPoint: .topLeading, endPoint: .bottomTrailing))
                                 .clipShape(.rect(cornerRadius: 24))
                                 .shadow(color: .black.opacity(0.2), radius: 10, y: 6)
                         }
                         NavigationLink { RegistroComercioView() } label: {
-                            tarjeta(icono: "storefront.fill", titulo: "Comercio", sub: "Sumá tu local y vendé")
+                            tarjeta(icono: "storefront.fill", titulo: textos.business, sub: textos.businessSub)
                                 .background(Color.brand)
                                 .clipShape(.rect(cornerRadius: 24))
                                 .shadow(color: .black.opacity(0.2), radius: 10, y: 6)
@@ -78,10 +128,50 @@ struct WelcomeView: View {
 
                     Spacer()
 
+                    HStack(spacing: 14) {
+                        Link(destination: URL(string: "https://wa.me/5493756441056")!) {
+                            Image(systemName: "message.fill").font(.system(size: 20)).foregroundStyle(Color(hex: "#25D366"))
+                                .frame(width: 48, height: 48).background(Color.white)
+                                .clipShape(.rect(cornerRadius: 14))
+                                .overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.appBorder, lineWidth: 1) }
+                        }
+                        Rectangle().fill(Color.appBorder).frame(width: 1, height: 28)
+                        Link(destination: URL(string: "mailto:info@al-toke.com")!) {
+                            Image(systemName: "envelope.fill").font(.system(size: 20)).foregroundStyle(Color(hex: "#EA4335"))
+                                .frame(width: 48, height: 48).background(Color.white)
+                                .clipShape(.rect(cornerRadius: 14))
+                                .overlay { RoundedRectangle(cornerRadius: 14).stroke(Color.appBorder, lineWidth: 1) }
+                        }
+                    }
+                    .padding(.bottom, 10)
+
                     AppFooter()
                 }
             }
             .navigationBarHidden(true)
+            .sheet(isPresented: $showIdioma) {
+                NavigationStack {
+                    List {
+                        ForEach([("es", "🇦🇷", "Español"), ("en", "🇬🇧", "English"), ("pt", "🇧🇷", "Português"), ("fr", "🇫🇷", "Français")], id: \.0) { codigo, flag, nombre in
+                            Button {
+                                idioma = codigo
+                                showIdioma = false
+                            } label: {
+                                HStack {
+                                    Text(flag).font(.system(size: 20))
+                                    Text(nombre).foregroundStyle(.appText)
+                                    Spacer()
+                                    if idioma == codigo { Image(systemName: "checkmark").foregroundStyle(.brand) }
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle("Seleccionar idioma")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { showIdioma = false } } }
+                }
+                .presentationDetents([.medium])
+            }
             .sheet(isPresented: $showLogin) {
                 LoginSheet()
                     .presentationDetents([.medium, .large])

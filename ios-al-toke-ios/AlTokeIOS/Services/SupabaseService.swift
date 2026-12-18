@@ -309,6 +309,66 @@ enum SupabaseService {
                                contentType: contentType)
     }
 
+    // MARK: - Mis archivos (user_uploads)
+
+    private static func borrarObjeto(bucket: String, storagePath: String) async {
+        let body = try? JSONSerialization.data(withJSONObject: ["prefixes": [storagePath]])
+        _ = try? await request(path: "/storage/v1/object/\(bucket)", method: "DELETE", body: body)
+    }
+
+    private static func urlFirmada(bucket: String, storagePath: String) async -> String {
+        let ruta = storagePath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? storagePath
+        let body = try? JSONSerialization.data(withJSONObject: ["expiresIn": 3600])
+        guard let body, let (data, status) = try? await request(
+            path: "/storage/v1/object/sign/\(bucket)/\(ruta)", method: "POST", body: body),
+              status == 200, let url = (json(data) as? [String: Any])?["signedURL"] as? String else { return "" }
+        return AppConstants.supabaseURL + url
+    }
+
+    static func listarMisArchivos() async throws -> [UserUpload] {
+        guard let uid = usuarioActualId else { throw ServiceError(message: "Tu sesión venció. Cerrá sesión y volvé a ingresar.") }
+        let (data, status) = try await request(path: "/rest/v1/user_uploads?owner_id=eq.\(uid)&select=*&order=created_at.desc")
+        guard status == 200 else { throw errorDe(data, status) }
+        var filas = (json(data) as? [[String: Any]] ?? []).compactMap { UserUpload(row: $0) }
+        for i in filas.indices {
+            if filas[i].ownerRole == "cliente" {
+                filas[i].url = await urlFirmada(bucket: filas[i].bucket, storagePath: filas[i].storagePath)
+            } else {
+                filas[i].url = "\(AppConstants.supabaseURL)/storage/v1/object/public/\(filas[i].bucket)/\(filas[i].storagePath)"
+            }
+        }
+        return filas
+    }
+
+    static func subirMiArchivo(data: Data, ext: String, contentType: String, tipo: String, esComercio: Bool) async throws {
+        guard let uid = usuarioActualId else { throw ServiceError(message: "Tu sesión venció. Cerrá sesión y volvé a ingresar.") }
+        let bucket = esComercio ? "comercios-public" : "clientes-private"
+        let carpeta = esComercio ? "comercios" : "clientes"
+        let nombre = "\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6)).\(ext)"
+        _ = try await subirArchivo(data: data, bucket: bucket, nombre: nombre, contentType: contentType)
+        let fila: [String: Any] = [
+            "owner_id": uid,
+            "owner_role": esComercio ? "comercio" : "cliente",
+            "tipo": tipo,
+            "url_path": "\(carpeta)/\(uid)/\(nombre)",
+            "mime_type": contentType,
+            "is_public": true,
+        ]
+        let body = try JSONSerialization.data(withJSONObject: fila)
+        let (data, status) = try await request(path: "/rest/v1/user_uploads", method: "POST", body: body,
+                                               extra: ["Prefer": "return=minimal"])
+        guard (200..<300).contains(status) else {
+            await borrarObjeto(bucket: bucket, storagePath: "\(uid)/\(nombre)")
+            throw errorDe(data, status)
+        }
+    }
+
+    static func eliminarMiArchivo(_ archivo: UserUpload) async throws {
+        await borrarObjeto(bucket: archivo.bucket, storagePath: archivo.storagePath)
+        let (data, status) = try await request(path: "/rest/v1/user_uploads?id=eq.\(archivo.id)", method: "DELETE")
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
     // MARK: - Mensajes
 
     static func mensajeAmigable(_ error: Error) -> String {

@@ -253,8 +253,13 @@ struct CargarOfertaDiaView: View {
             let d = (try? await AVURLAsset(url: v.url).load(.duration).seconds) ?? 0
             if d > 30.5 { mensajeError = "El video dura más de 30 segundos. Elegí uno más corto."; self.item = nil; return }
             imagen = nil; videoURL = v.url
-        } else if let data = try? await item.loadTransferable(type: Data.self) {
-            videoURL = nil; imagen = UIImage(data: data)
+        } else if let data = try? await item.loadTransferable(type: Data.self), let elegida = UIImage(data: data) {
+            if await !ModeracionService.esApropiada(imagen: elegida) {
+                mensajeError = "Contenido no permitido. La imagen contiene contenido inapropiado y no puede ser utilizada. Elegí una imagen diferente."
+                self.item = nil
+                return
+            }
+            videoURL = nil; imagen = elegida
         }
     }
 

@@ -51,6 +51,14 @@ struct ComercioDetailView: View {
                         Text(estaAbierto ? "Abierto ahora" : "Cerrado")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(estaAbierto ? Color.accentGreen : .appSecondary)
+                        if comercio.esFarmacia && comercio.estaDeTurno {
+                            Text("De turno")
+                                .font(.system(size: 11, weight: .bold))
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Color.accentAmber.opacity(0.18))
+                                .foregroundStyle(.accentAmber)
+                                .clipShape(.capsule)
+                        }
                     }
                     if !comercio.calle.isEmpty || !comercio.ciudad.isEmpty {
                         Label([comercio.calle, comercio.ciudad].filter { !$0.isEmpty }.joined(separator: ", "),
@@ -127,7 +135,7 @@ struct ComercioDetailView: View {
                 }
             }
             botonContacto("WhatsApp", icono: "message.fill", color: .whatsapp) {
-                let telefono = comercio.phone.filter { !$0.isWhitespace && $0 != "+" }
+                let telefono = comercio.phone.filter { $0.isNumber }
                 abrir("https://wa.me/\(telefono)")
             }
             botonContacto("Email", icono: "envelope.fill", color: .mailRed) {
@@ -194,7 +202,7 @@ struct ComercioDetailView: View {
 
     private var ofertasSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Ofertas vigentes", systemImage: "tag.fill")
+            Label("Ofertas disponibles", systemImage: "tag.fill")
                 .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(.appText)
             if isLoadingOfertas {
@@ -202,7 +210,7 @@ struct ComercioDetailView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 20)
             } else if ofertas.isEmpty {
-                Text("Este comercio no tiene ofertas vigentes por el momento.")
+                Text("Este comercio no tiene ofertas activas en este momento")
                     .font(.system(size: 14))
                     .foregroundStyle(.appSecondary)
                     .padding(.vertical, 8)
@@ -216,8 +224,10 @@ struct ComercioDetailView: View {
 
     private func cargarOfertas() async {
         isLoadingOfertas = true
+        // Como en Expo: activas y próximas (iguales o posteriores a hoy), sin las vencidas.
+        let ahora = Date()
         ofertas = (try? await SupabaseService.fetchOfertas(comercioId: comercio.id))?
-            .filter { $0.estaVigente() } ?? []
+            .filter { $0.vigenciaFin >= ahora } ?? []
         isLoadingOfertas = false
     }
 
@@ -258,13 +268,21 @@ struct OfertaCard: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.appSecondary)
                     .lineLimit(3)
+                if oferta.esProxima() {
+                    Text("Próximamente")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.blue.opacity(0.12))
+                        .foregroundStyle(.accentBlue)
+                        .clipShape(.capsule)
+                }
                 HStack {
                     Text("Precio: $ " + String(format: "%.0f", oferta.precio))
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(Color.accentGreen)
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("Vigente hasta")
+                        Text(oferta.esProxima() ? "Disponible desde" : "Vigente hasta")
                             .font(.system(size: 11))
                             .foregroundStyle(.appSecondary)
                         Text(FechaHelper.formatearCompleto(oferta.vigenciaFin))

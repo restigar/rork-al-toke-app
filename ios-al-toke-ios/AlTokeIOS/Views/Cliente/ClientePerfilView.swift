@@ -23,6 +23,12 @@ struct ClientePerfilView: View {
                         }
                         Divider().padding(.leading, 56)
                         NavigationLink {
+                            MisArchivosView()
+                        } label: {
+                            filaInterna(icono: "folder.fill", texto: "Mis archivos", fondo: Color(hex: "#ffedd5"), colorIcono: .accentAmber)
+                        }
+                        Divider().padding(.leading, 56)
+                        NavigationLink {
                             TerminosView()
                         } label: {
                             filaInterna(icono: "doc.text", texto: "Términos y Condiciones", fondo: Color(hex: "#dbeafe"), colorIcono: .accentBlue)
@@ -302,8 +308,12 @@ struct EditarPerfilView: View {
         .onChange(of: fotoItem) {
             Task {
                 if let data = try? await fotoItem?.loadTransferable(type: Data.self),
-                   let imagen = UIImage(data: data) {
-                    imagenNueva = imagen
+                   let elegida = UIImage(data: data) {
+                    if await ModeracionService.esApropiada(imagen: elegida) {
+                        imagenNueva = elegida
+                    } else {
+                        mensajeError = "Contenido no permitido. La imagen contiene contenido inapropiado y no puede ser utilizada. Elegí una imagen diferente."
+                    }
                 }
             }
         }

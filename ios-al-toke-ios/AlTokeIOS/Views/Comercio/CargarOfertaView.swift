@@ -152,9 +152,14 @@ struct CargarOfertaView: View {
             }
             imagen = nil
             videoURL = video.url
-        } else if let data = try? await item.loadTransferable(type: Data.self) {
+        } else if let data = try? await item.loadTransferable(type: Data.self), let elegida = UIImage(data: data) {
+            if await !ModeracionService.esApropiada(imagen: elegida) {
+                mensajeError = "Contenido no permitido. La imagen contiene contenido inapropiado y no puede ser utilizada. Elegí una imagen diferente."
+                imagenItem = nil
+                return
+            }
             videoURL = nil
-            imagen = UIImage(data: data)
+            imagen = elegida
         }
     }
 

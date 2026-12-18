@@ -493,3 +493,33 @@ struct OfertaDelDia: Identifiable, Equatable {
         ]
     }
 }
+
+
+/// Archivo propio en `user_uploads` (Mis archivos).
+nonisolated struct UserUpload: Identifiable, Sendable {
+    var id: String
+    var ownerId: String
+    var ownerRole: String   // "cliente" | "comercio"
+    var tipo: String        // "imagen" | "video"
+    var urlPath: String     // "clientes/<uid>/archivo" o "comercios/<uid>/archivo"
+    var mimeType: String
+    var url: String = ""
+
+    init?(row f: [String: Any]) {
+        guard let id = f["id"] as? String else { return nil }
+        self.id = id
+        self.ownerId = f["owner_id"] as? String ?? ""
+        self.ownerRole = f["owner_role"] as? String ?? ""
+        self.tipo = f["tipo"] as? String ?? "imagen"
+        self.urlPath = f["url_path"] as? String ?? ""
+        self.mimeType = f["mime_type"] as? String ?? ""
+    }
+
+    /// Ruta dentro del bucket (sin el prefijo de rol).
+    var storagePath: String {
+        if urlPath.hasPrefix("clientes/") { return String(urlPath.dropFirst(9)) }
+        if urlPath.hasPrefix("comercios/") { return String(urlPath.dropFirst(10)) }
+        return urlPath
+    }
+    var bucket: String { ownerRole == "cliente" ? "clientes-private" : "comercios-public" }
+}
