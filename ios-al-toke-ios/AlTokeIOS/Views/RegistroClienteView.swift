@@ -1,5 +1,4 @@
 import SwiftUI
-import FirebaseAuth
 
 /// Registro de cliente: cuenta de Auth + documento en /users (role: "Cliente").
 struct RegistroClienteView: View {
@@ -93,7 +92,8 @@ struct RegistroClienteView: View {
         isLoading = true
         mensajeError = nil
         do {
-            try await appState.registrar(role: .cliente, email: email, password: password) { uid, numero in
+            try await appState.registrar(role: .cliente, email: email, password: password,
+                                          metadata: ["nombre": firstName, "apellido": lastName, "nombre_completo": "\(firstName) \(lastName)"]) { uid, numero in
                 UserProfile(
                     id: uid,
                     name: "\(firstName) \(lastName)".trimmingCharacters(in: .whitespaces),
@@ -107,7 +107,7 @@ struct RegistroClienteView: View {
             registroExitoso = true
         } catch {
             isLoading = false
-            mensajeError = FirebaseService.mensajeAmigable(error)
+            mensajeError = SupabaseService.mensajeAmigable(error)
         }
     }
 }

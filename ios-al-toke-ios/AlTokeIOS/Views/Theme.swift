@@ -282,7 +282,7 @@ struct PoliticaView: View {
             title: "Política de Privacidad",
             paragraphs: [
                 "1. Datos que recopilamos. Recopilamos tu nombre, correo electrónico, número de teléfono y, en el caso de comercios, la información del negocio y sus ofertas.",
-                "2. Uso de los datos. Usamos tus datos para operar la app, mostrarte comercios y ofertas cercanas, y gestionar tu cuenta. Tus datos se almacenan en Firebase (Google Cloud).",
+                "2. Uso de los datos. Usamos tus datos para operar la app, mostrarte comercios y ofertas cercanas, y gestionar tu cuenta. Tus datos se almacenan en Supabase.",
                 "3. Ubicación. Solicitamos tu ubicación únicamente para mostrarte comercios cercanos y calcular distancias. Podés revocar el permiso en cualquier momento desde Ajustes.",
                 "4. Eliminación de cuenta. Podés eliminar tu cuenta y todos tus datos desde tu perfil, o solicitándolo a info@al-toke.com. Procesamos la solicitud en un plazo máximo de 30 días.",
                 "5. Contacto. Ante cualquier duda sobre privacidad, escribinos a info@al-toke.com.",

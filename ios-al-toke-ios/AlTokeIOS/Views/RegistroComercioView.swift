@@ -148,7 +148,8 @@ struct RegistroComercioView: View {
         isLoading = true
         mensajeError = nil
         do {
-            try await appState.registrar(role: .comercio, email: email, password: password) { uid, numero in
+            try await appState.registrar(role: .comercio, email: email, password: password,
+                                          metadata: ["nombre": nombreComercio.trimmingCharacters(in: .whitespaces), "nombre_completo": nombreComercio.trimmingCharacters(in: .whitespaces), "telefono": telefono]) { uid, numero in
                 UserProfile(
                     id: uid,
                     name: nombreResponsable.trimmingCharacters(in: .whitespaces),
@@ -168,7 +169,7 @@ struct RegistroComercioView: View {
             registroExitoso = true
         } catch {
             isLoading = false
-            mensajeError = FirebaseService.mensajeAmigable(error)
+            mensajeError = SupabaseService.mensajeAmigable(error)
         }
     }
 }

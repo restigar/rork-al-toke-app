@@ -176,77 +176,102 @@ struct UserProfile: Identifiable, Equatable {
         self.horarios = horarios
     }
 
-    init?(id: String, dictionary: [String: Any]) {
-        guard let email = dictionary["email"] as? String else { return nil }
-        let role = dictionary["role"] as? String ?? "Cliente"
-        self.id = id
-        self.email = email
-        self.role = role
-        self.name = dictionary["name"] as? String ?? ""
-        self.status = dictionary["status"] as? String ?? "Activo"
-        self.type = dictionary["type"] as? String ?? (role == "Comercio" ? "comercio" : "cliente")
-        self.phone = dictionary["phone"] as? String ?? "N/A"
-        self.city = dictionary["city"] as? String ?? "N/A"
-        self.os = dictionary["os"] as? String ?? "iOS"
-        self.numeroCliente = dictionary["numeroCliente"] as? String ?? ""
-        self.numeroComercio = dictionary["numeroComercio"] as? String ?? ""
-        self.nombre = dictionary["nombre"] as? String ?? ""
-        self.tipoNegocio = dictionary["tipo"] as? String ?? "Comercio"
-        self.rubro = dictionary["rubro"] as? String ?? ""
-        self.subRubro = dictionary["subRubro"] as? String ?? ""
-        self.fotoPerfil = dictionary["fotoPerfil"] as? String ?? ""
-        self.facebook = dictionary["facebook"] as? String ?? ""
-        self.instagram = dictionary["instagram"] as? String ?? ""
-        self.website = dictionary["website"] as? String ?? ""
-        if let ubicacion = dictionary["ubicacion"] as? [String: Any] {
-            self.latitud = ubicacion["latitud"] as? Double ?? 0
-            self.longitud = ubicacion["longitud"] as? Double ?? 0
-            self.calle = ubicacion["calle"] as? String ?? ""
-            self.ciudad = ubicacion["ciudad"] as? String ?? ""
-        } else {
-            self.latitud = 0
-            self.longitud = 0
-            self.calle = ""
-            self.ciudad = ""
-        }
-        self.horarios = (dictionary["horarios"] as? [[String: Any]] ?? [])
-            .compactMap { DiaHorario(dictionary: $0) }
+    private static func texto(_ v: Any?) -> String? {
+        guard let s = v as? String, !s.isEmpty else { return nil }
+        return s
     }
 
-    var dictionary: [String: Any] {
-        var value: [String: Any] = [
-            "name": name,
-            "email": email,
-            "role": role,
-            "status": status,
-            "type": type,
-            "phone": phone,
-            "city": city,
-            "os": os,
+    /// Fila de la tabla `comercios` (snake_case).
+    init?(comercioRow f: [String: Any]) {
+        guard let id = f["id"] as? String else { return nil }
+        let nombre = f["nombre"] as? String ?? "Comercio"
+        self.id = id
+        self.email = f["email"] as? String ?? ""
+        self.role = UserRole.comercio.rawValue
+        self.name = nombre
+        self.status = f["estado"] as? String ?? "Activo"
+        self.type = "comercio"
+        self.phone = UserProfile.texto(f["telefono"]) ?? "N/A"
+        self.city = UserProfile.texto(f["ciudad"]) ?? "N/A"
+        self.os = "iOS"
+        self.numeroCliente = ""
+        self.numeroComercio = f["numero_comercio"] as? String ?? ""
+        self.nombre = nombre
+        self.tipoNegocio = f["tipo"] as? String ?? "Comercio"
+        self.rubro = f["rubro"] as? String ?? ""
+        self.subRubro = f["sub_rubro"] as? String ?? ""
+        self.fotoPerfil = f["foto_perfil"] as? String ?? ""
+        self.facebook = f["facebook"] as? String ?? ""
+        self.instagram = f["instagram"] as? String ?? ""
+        self.website = f["website"] as? String ?? ""
+        self.latitud = (f["latitud"] as? NSNumber)?.doubleValue ?? 0
+        self.longitud = (f["longitud"] as? NSNumber)?.doubleValue ?? 0
+        self.calle = f["calle"] as? String ?? ""
+        self.ciudad = f["ciudad"] as? String ?? ""
+        self.horarios = (f["horarios"] as? [[String: Any]] ?? []).compactMap { DiaHorario(dictionary: $0) }
+    }
+
+    /// Fila de la tabla `clientes` (snake_case).
+    init(clienteRow f: [String: Any]) {
+        let nombre = f["nombre"] as? String ?? ""
+        let apellido = f["apellido"] as? String ?? ""
+        let completo = [nombre, apellido].filter { !$0.isEmpty }.joined(separator: " ")
+        self.id = f["id"] as? String ?? ""
+        self.email = f["email"] as? String ?? ""
+        self.role = UserRole.cliente.rawValue
+        self.name = completo.isEmpty ? "Usuario" : completo
+        self.status = f["estado"] as? String ?? "Activo"
+        self.type = "cliente"
+        self.phone = UserProfile.texto(f["telefono"]) ?? "N/A"
+        self.city = UserProfile.texto(f["ciudad"]) ?? "N/A"
+        self.os = "iOS"
+        self.numeroCliente = f["numero_cliente"] as? String ?? ""
+        self.numeroComercio = ""
+        self.nombre = ""
+        self.tipoNegocio = "Comercio"
+        self.rubro = ""
+        self.subRubro = ""
+        self.fotoPerfil = f["foto_perfil"] as? String ?? ""
+        self.facebook = ""
+        self.instagram = ""
+        self.website = ""
+        self.latitud = 0
+        self.longitud = 0
+        self.calle = ""
+        self.ciudad = f["ciudad"] as? String ?? ""
+        self.horarios = []
+    }
+
+    /// Columnas editables de `comercios`.
+    var comercioRow: [String: Any] {
+        let nulo: (String) -> Any = { $0.isEmpty ? NSNull() : $0 }
+        return [
+            "nombre": nombre.isEmpty ? name : nombre,
+            "telefono": phone == "N/A" ? NSNull() : phone,
+            "tipo": tipoNegocio,
+            "rubro": nulo(rubro),
+            "sub_rubro": nulo(subRubro),
+            "foto_perfil": nulo(fotoPerfil),
+            "facebook": nulo(facebook),
+            "instagram": nulo(instagram),
+            "website": nulo(website),
+            "calle": nulo(calle),
+            "ciudad": nulo(ciudad),
+            "latitud": latitud == 0 && longitud == 0 ? NSNull() : latitud,
+            "longitud": latitud == 0 && longitud == 0 ? NSNull() : longitud,
+            "horarios": horarios.map(\.dictionary),
         ]
-        if esComercio {
-            value["numeroComercio"] = numeroComercio
-            value["nombre"] = nombre
-            value["tipo"] = tipoNegocio
-            value["rubro"] = rubro
-            value["subRubro"] = subRubro
-            value["facebook"] = facebook
-            value["instagram"] = instagram
-            value["website"] = website
-            value["ubicacion"] = [
-                "latitud": latitud,
-                "longitud": longitud,
-                "calle": calle,
-                "ciudad": ciudad,
-            ]
-            value["horarios"] = horarios.map(\.dictionary)
-        } else {
-            value["numeroCliente"] = numeroCliente
-        }
-        if !fotoPerfil.isEmpty {
-            value["fotoPerfil"] = fotoPerfil
-        }
-        return value
+    }
+
+    /// Columnas editables de `clientes`.
+    var clienteRow: [String: Any] {
+        let partes = name.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1).map(String.init)
+        return [
+            "nombre": partes.first ?? name,
+            "apellido": partes.count > 1 ? partes[1] : "",
+            "telefono": phone == "N/A" ? NSNull() : phone,
+            "foto_perfil": fotoPerfil.isEmpty ? NSNull() : fotoPerfil,
+        ]
     }
 }
 
@@ -296,41 +321,47 @@ struct Oferta: Identifiable, Equatable {
     private static let isoFormatterNoFraction = ISO8601DateFormatter()
 
     static func parseISO(_ value: String) -> Date? {
-        isoFormatter.date(from: value) ?? isoFormatterNoFraction.date(from: value)
+        if let d = isoFormatter.date(from: value) ?? isoFormatterNoFraction.date(from: value) { return d }
+        // Postgres puede devolver microsegundos: recortar la fracción.
+        let limpio = value.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
+        return isoFormatterNoFraction.date(from: limpio)
     }
 
     static func toISO(_ date: Date) -> String {
         isoFormatter.string(from: date)
     }
 
-    init?(id: String, dictionary: [String: Any]) {
-        guard let titulo = dictionary["titulo"] as? String,
-              let inicioString = dictionary["vigenciaInicio"] as? String,
+    /// Fila de la tabla `ofertas` (snake_case).
+    init?(row f: [String: Any]) {
+        guard let id = f["id"] as? String,
+              let titulo = f["titulo"] as? String,
+              let inicioString = f["vigencia_inicio"] as? String,
               let inicio = Oferta.parseISO(inicioString),
-              let finString = dictionary["vigenciaFin"] as? String,
+              let finString = f["vigencia_fin"] as? String,
               let fin = Oferta.parseISO(finString)
         else { return nil }
         self.id = id
         self.titulo = titulo
-        self.descripcion = dictionary["descripcion"] as? String ?? ""
-        self.comercioId = dictionary["comercioId"] as? String ?? ""
-        self.comercioNombre = dictionary["comercioNombre"] as? String ?? ""
-        self.precio = dictionary["precio"] as? Double ?? 0
+        self.descripcion = f["descripcion"] as? String ?? ""
+        self.comercioId = f["comercio_id"] as? String ?? ""
+        self.comercioNombre = f["comercio_nombre"] as? String ?? ""
+        if let n = f["precio"] as? NSNumber { self.precio = n.doubleValue }
+        else { self.precio = Double(f["precio"] as? String ?? "") ?? 0 }
         self.vigenciaInicio = inicio
         self.vigenciaFin = fin
-        self.imagenUrl = dictionary["imagenUrl"] as? String ?? ""
+        self.imagenUrl = f["imagen_url"] as? String ?? ""
     }
 
-    var dictionary: [String: Any] {
+    var row: [String: Any] {
         [
-            "comercioId": comercioId,
-            "comercioNombre": comercioNombre,
+            "comercio_id": comercioId,
+            "comercio_nombre": comercioNombre,
             "titulo": titulo,
             "descripcion": descripcion,
             "precio": precio,
-            "vigenciaInicio": Oferta.toISO(vigenciaInicio),
-            "vigenciaFin": Oferta.toISO(vigenciaFin),
-            "imagenUrl": imagenUrl,
+            "vigencia_inicio": Oferta.toISO(vigenciaInicio),
+            "vigencia_fin": Oferta.toISO(vigenciaFin),
+            "imagen_url": imagenUrl.isEmpty ? NSNull() : imagenUrl,
         ]
     }
 }

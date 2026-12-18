@@ -164,7 +164,7 @@ struct LoginSheet: View {
             try await appState.iniciarSesion(email: email, password: password)
             dismiss()
         } catch {
-            mensajeError = FirebaseService.mensajeAmigable(error)
+            mensajeError = SupabaseService.mensajeAmigable(error)
         }
         isLoading = false
     }
@@ -175,10 +175,10 @@ struct LoginSheet: View {
             return
         }
         do {
-            try await FirebaseService.resetPassword(email: email)
+            try await SupabaseService.resetPassword(email: email)
             mensajeError = nil
         } catch {
-            mensajeError = FirebaseService.mensajeAmigable(error)
+            mensajeError = SupabaseService.mensajeAmigable(error)
         }
     }
 }

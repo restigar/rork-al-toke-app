@@ -1,0 +1,302 @@
+import Foundation
+import Security
+
+/// Capa de servicios de Supabase por REST (sin SDK): autenticación (GoTrue),
+/// base de datos (PostgREST) y Storage. Mismo backend que la app Expo.
+enum SupabaseService {
+    // MARK: - Errores
+
+    struct ServiceError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    // MARK: - Sesión
+
+    private struct Sesion {
+        var accessToken: String
+        var refreshToken: String
+        var userId: String
+        var email: String
+    }
+
+    private static var sesion: Sesion?
+    private static let keychainService = "app.altoke.supabase"
+
+    private static func guardarSesion(_ s: Sesion?) {
+        sesion = s
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: keychainService,
+                                    kSecAttrAccount as String: "sesion"]
+        SecItemDelete(query as CFDictionary)
+        guard let s,
+              let data = try? JSONSerialization.data(withJSONObject: [
+                "a": s.accessToken, "r": s.refreshToken, "u": s.userId, "e": s.email,
+              ]) else { return }
+        var add = query
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    private static func cargarSesionGuardada() {
+        guard sesion == nil else { return }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: keychainService,
+                                    kSecAttrAccount as String: "sesion",
+                                    kSecReturnData as String: true,
+                                    kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data,
+              let d = try? JSONSerialization.jsonObject(with: data) as? [String: String],
+              let a = d["a"], let r = d["r"], let u = d["u"] else { return }
+        sesion = Sesion(accessToken: a, refreshToken: r, userId: u, email: d["e"] ?? "")
+    }
+
+    /// Id del usuario con sesión guardada (nil si no hay).
+    static var usuarioActualId: String? {
+        cargarSesionGuardada()
+        return sesion?.userId
+    }
+
+    // MARK: - HTTP
+
+    private static func request(
+        path: String, method: String = "GET", body: Data? = nil,
+        contentType: String = "application/json", extra: [String: String] = [:],
+        autenticado: Bool = true, reintentar: Bool = true
+    ) async throws -> (Data, Int) {
+        guard let url = URL(string: AppConstants.supabaseURL + path) else {
+            throw ServiceError(message: "Dirección inválida.")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = method
+        req.timeoutInterval = 60
+        req.setValue(AppConstants.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        cargarSesionGuardada()
+        let token = autenticado ? (sesion?.accessToken ?? AppConstants.supabaseAnonKey) : AppConstants.supabaseAnonKey
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if body != nil { req.setValue(contentType, forHTTPHeaderField: "Content-Type") }
+        for (k, v) in extra { req.setValue(v, forHTTPHeaderField: k) }
+        req.httpBody = body
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401, autenticado, reintentar, sesion != nil {
+            if (try? await refrescar()) != nil {
+                return try await request(path: path, method: method, body: body, contentType: contentType,
+                                         extra: extra, autenticado: autenticado, reintentar: false)
+            }
+        }
+        return (data, status)
+    }
+
+    private static func json(_ data: Data) -> Any? {
+        try? JSONSerialization.jsonObject(with: data)
+    }
+
+    private static func errorDe(_ data: Data, _ status: Int) -> ServiceError {
+        let d = json(data) as? [String: Any]
+        let codigo = (d?["error_code"] as? String) ?? (d?["code"] as? String) ?? ""
+        let texto = (d?["msg"] as? String) ?? (d?["message"] as? String)
+            ?? (d?["error_description"] as? String) ?? (d?["error"] as? String) ?? "Error \(status)"
+        return ServiceError(message: traducir(codigo: codigo, texto: texto))
+    }
+
+    private static func traducir(codigo: String, texto: String) -> String {
+        switch codigo {
+        case "invalid_credentials": return "Email o contraseña incorrectos."
+        case "user_already_exists", "email_exists": return "Ese email ya está registrado. Iniciá sesión o usá otro email."
+        case "email_not_confirmed": return "Tu email aún no fue confirmado. Revisá tu casilla (y spam)."
+        case "weak_password": return "La contraseña es muy débil. Usá al menos 6 caracteres."
+        case "over_request_rate_limit", "over_email_send_rate_limit": return "Demasiados intentos. Esperá unos minutos y probá de nuevo."
+        case "email_address_invalid": return "El formato del email no es válido."
+        case "user_banned": return "Esta cuenta fue deshabilitada. Contactá a soporte."
+        case "user_not_found": return "No existe una cuenta con ese email."
+        default: break
+        }
+        if texto.contains("already registered") || texto.contains("already been registered") {
+            return "Ese email ya está registrado. Iniciá sesión o usá otro email."
+        }
+        if texto.contains("Invalid login credentials") { return "Email o contraseña incorrectos." }
+        if texto.contains("Database error saving new user") {
+            return "No se pudo completar el registro. Intentá de nuevo en unos minutos."
+        }
+        return texto
+    }
+
+    // MARK: - Autenticación
+
+    @discardableResult
+    private static func procesarSesion(_ data: Data) throws -> String {
+        guard let d = json(data) as? [String: Any],
+              let access = d["access_token"] as? String,
+              let refresh = d["refresh_token"] as? String,
+              let user = d["user"] as? [String: Any],
+              let id = user["id"] as? String else {
+            throw ServiceError(message: "Respuesta inesperada del servidor.")
+        }
+        guardarSesion(Sesion(accessToken: access, refreshToken: refresh, userId: id,
+                             email: user["email"] as? String ?? ""))
+        return id
+    }
+
+    private static func refrescar() async throws {
+        guard let refresh = sesion?.refreshToken else { throw ServiceError(message: "Sin sesión.") }
+        let body = try JSONSerialization.data(withJSONObject: ["refresh_token": refresh])
+        let (data, status) = try await request(path: "/auth/v1/token?grant_type=refresh_token",
+                                               method: "POST", body: body, autenticado: false)
+        guard status == 200 else {
+            guardarSesion(nil)
+            throw errorDe(data, status)
+        }
+        try procesarSesion(data)
+    }
+
+    /// Registra un usuario; el trigger `crear_perfil_usuario` crea la fila en clientes/comercios.
+    static func signUp(email: String, password: String, metadata: [String: Any]) async throws -> String {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "email": email, "password": password, "data": metadata,
+        ])
+        let (data, status) = try await request(path: "/auth/v1/signup", method: "POST", body: body, autenticado: false)
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+        // Con autoconfirm la respuesta trae sesión; si no, iniciamos sesión.
+        if (json(data) as? [String: Any])?["access_token"] != nil {
+            return try procesarSesion(data)
+        }
+        return try await signIn(email: email, password: password)
+    }
+
+    static func signIn(email: String, password: String) async throws -> String {
+        let body = try JSONSerialization.data(withJSONObject: ["email": email, "password": password])
+        let (data, status) = try await request(path: "/auth/v1/token?grant_type=password",
+                                               method: "POST", body: body, autenticado: false)
+        guard status == 200 else { throw errorDe(data, status) }
+        return try procesarSesion(data)
+    }
+
+    static func signOut() {
+        if sesion != nil || usuarioActualId != nil {
+            Task { _ = try? await request(path: "/auth/v1/logout", method: "POST") }
+        }
+        guardarSesion(nil)
+    }
+
+    static func resetPassword(email: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["email": email])
+        let (data, status) = try await request(path: "/auth/v1/recover", method: "POST", body: body, autenticado: false)
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
+    /// Borra los datos del usuario (ofertas y perfil) y cierra la sesión.
+    /// La cuenta de acceso se elimina desde soporte (no se puede con la clave pública).
+    static func deleteAccount(userId: String, esComercio: Bool) async throws {
+        if esComercio {
+            _ = try await request(path: "/rest/v1/ofertas?comercio_id=eq.\(userId)", method: "DELETE")
+        }
+        let tabla = esComercio ? "comercios" : "clientes"
+        let (data, status) = try await request(path: "/rest/v1/\(tabla)?id=eq.\(userId)", method: "DELETE")
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+        guardarSesion(nil)
+    }
+
+    // MARK: - Perfiles
+
+    /// Perfil del usuario: busca primero en `comercios` y luego en `clientes`.
+    static func fetchPerfil(userId: String) async throws -> UserProfile? {
+        var (data, status) = try await request(path: "/rest/v1/comercios?id=eq.\(userId)&select=*")
+        guard status == 200 else { throw errorDe(data, status) }
+        if let fila = (json(data) as? [[String: Any]])?.first,
+           let perfil = UserProfile(comercioRow: fila) { return perfil }
+        (data, status) = try await request(path: "/rest/v1/clientes?id=eq.\(userId)&select=*")
+        guard status == 200 else { throw errorDe(data, status) }
+        if let fila = (json(data) as? [[String: Any]])?.first {
+            return UserProfile(clienteRow: fila)
+        }
+        return nil
+    }
+
+    static func fetchComercios() async throws -> [UserProfile] {
+        let (data, status) = try await request(path: "/rest/v1/comercios?estado=eq.Activo&select=*&limit=1000")
+        guard status == 200 else { throw errorDe(data, status) }
+        let filas = json(data) as? [[String: Any]] ?? []
+        return filas.compactMap { UserProfile(comercioRow: $0) }
+            .sorted { $0.nombreMostrado.localizedCaseInsensitiveCompare($1.nombreMostrado) == .orderedAscending }
+    }
+
+    static func savePerfil(_ perfil: UserProfile) async throws {
+        let tabla = perfil.esComercio ? "comercios" : "clientes"
+        let fila = perfil.esComercio ? perfil.comercioRow : perfil.clienteRow
+        let body = try JSONSerialization.data(withJSONObject: fila)
+        let (data, status) = try await request(path: "/rest/v1/\(tabla)?id=eq.\(perfil.id)", method: "PATCH",
+                                               body: body, extra: ["Prefer": "return=minimal"])
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
+    // MARK: - Ofertas
+
+    static func saveOferta(_ oferta: Oferta) async throws {
+        var fila = oferta.row
+        fila["id"] = oferta.id
+        let body = try JSONSerialization.data(withJSONObject: fila)
+        let (data, status) = try await request(path: "/rest/v1/ofertas", method: "POST", body: body,
+                                               extra: ["Prefer": "resolution=merge-duplicates,return=minimal"])
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
+    static func fetchOfertas(comercioId: String) async throws -> [Oferta] {
+        let (data, status) = try await request(path: "/rest/v1/ofertas?comercio_id=eq.\(comercioId)&select=*&order=vigencia_inicio.asc")
+        guard status == 200 else { throw errorDe(data, status) }
+        return (json(data) as? [[String: Any]] ?? []).compactMap { Oferta(row: $0) }
+    }
+
+    static func fetchOfertasVigentes() async throws -> [Oferta] {
+        let (data, status) = try await request(path: "/rest/v1/ofertas?select=*&order=vigencia_inicio.desc&limit=1000")
+        guard status == 200 else { throw errorDe(data, status) }
+        return (json(data) as? [[String: Any]] ?? []).compactMap { Oferta(row: $0) }.filter { $0.estaVigente() }
+    }
+
+    static func deleteOferta(id: String) async throws {
+        let (data, status) = try await request(path: "/rest/v1/ofertas?id=eq.\(id)", method: "DELETE")
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
+    // MARK: - Storage (buckets públicos; ruta <uid>/<archivo>)
+
+    /// Sube un archivo a `<bucket>/<uid>/<nombre>` y devuelve su URL pública.
+    static func subirArchivo(data: Data, bucket: String, nombre: String, contentType: String) async throws -> String {
+        guard let uid = usuarioActualId else {
+            throw ServiceError(message: "Tu sesión venció. Cerrá sesión y volvé a ingresar.")
+        }
+        let ruta = "\(uid)/\(nombre)"
+        let (respuesta, status) = try await request(path: "/storage/v1/object/\(bucket)/\(ruta)", method: "POST",
+                                                    body: data, contentType: contentType,
+                                                    extra: ["x-upsert": "true"])
+        guard (200..<300).contains(status) else {
+            throw ServiceError(message: "No se pudo subir el archivo: \(errorDe(respuesta, status).message)")
+        }
+        return "\(AppConstants.supabaseURL)/storage/v1/object/public/\(bucket)/\(ruta)"
+    }
+
+    static func subirFotoPerfil(data: Data) async throws -> String {
+        try await subirArchivo(data: data, bucket: "comercios-public",
+                               nombre: "perfil-\(Int(Date().timeIntervalSince1970)).jpg", contentType: "image/jpeg")
+    }
+
+    static func subirMediaOferta(data: Data, ext: String = "jpg", contentType: String = "image/jpeg") async throws -> String {
+        try await subirArchivo(data: data, bucket: "ofertas-public",
+                               nombre: "\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(6)).\(ext)",
+                               contentType: contentType)
+    }
+
+    // MARK: - Mensajes
+
+    static func mensajeAmigable(_ error: Error) -> String {
+        if let e = error as? ServiceError { return e.message }
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain {
+            return "Sin conexión a internet. Por favor verifica tu conexión."
+        }
+        return ns.localizedDescription
+    }
+}

@@ -1,8 +1,7 @@
 import Foundation
-import FirebaseAuth
 import CoreLocation
 
-/// Estado global de sesión: sincroniza Firebase Auth con el perfil en Firestore.
+/// Estado global de sesión: sincroniza la sesión de Supabase con el perfil.
 @Observable
 final class AppState {
     static let shared = AppState()
@@ -14,16 +13,16 @@ final class AppState {
 
     private init() {}
 
-    /// Restaura la sesión activa de Firebase al arrancar la app.
+    /// Restaura la sesión activa guardada al arrancar la app.
     func restaurarSesion() async {
         isLoading = true
         defer { isLoading = false }
-        guard let usuario = FirebaseService.usuarioActual else {
+        guard let usuario = SupabaseService.usuarioActualId else {
             perfil = nil
             return
         }
         do {
-            perfil = try await FirebaseService.fetchPerfil(userId: usuario.uid)
+            perfil = try await SupabaseService.fetchPerfil(userId: usuario)
         } catch {
             print("⚠️ [AppState] No se pudo sincronizar el perfil: \(error.localizedDescription)")
             perfil = nil
@@ -33,42 +32,53 @@ final class AppState {
     /// Registra un nuevo cliente o comercio: cuenta de Auth + documento en /users
     /// (uid de Auth como ID del documento, igual que exige el panel admin).
     func registrar(role: UserRole, email: String, password: String,
+                   metadata: [String: Any] = [:],
                    armarPerfil: @MainActor (String, String) -> UserProfile) async throws {
-        let usuario = try await FirebaseService.signUp(email: email, password: password)
-        let numero = try await FirebaseService.siguienteNumero(role: role)
-        let nuevoPerfil = armarPerfil(usuario.uid, numero)
-        try await FirebaseService.savePerfil(nuevoPerfil)
-        perfil = nuevoPerfil
+        var meta = metadata
+        meta["type"] = role == .cliente ? "cliente" : "comercio"
+        let uid = try await SupabaseService.signUp(email: email, password: password, metadata: meta)
+        // El trigger de Supabase crea la fila y asigna el número; completamos el resto.
+        var numero = ""
+        for _ in 0..<5 {
+            if let creado = try? await SupabaseService.fetchPerfil(userId: uid) {
+                numero = creado.numeroMostrado
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        let nuevoPerfil = armarPerfil(uid, numero)
+        try await SupabaseService.savePerfil(nuevoPerfil)
+        perfil = (try? await SupabaseService.fetchPerfil(userId: uid)) ?? nuevoPerfil
     }
 
     func iniciarSesion(email: String, password: String) async throws {
-        let usuario = try await FirebaseService.signIn(email: email, password: password)
-        guard let perfilCargado = try await FirebaseService.fetchPerfil(userId: usuario.uid) else {
-            try? FirebaseService.signOut()
+        let usuario = try await SupabaseService.signIn(email: email, password: password)
+        guard let perfilCargado = try await SupabaseService.fetchPerfil(userId: usuario) else {
+            SupabaseService.signOut()
             throw AppError.perfilNoEncontrado
         }
         perfil = perfilCargado
     }
 
     func cerrarSesion() throws {
-        try FirebaseService.signOut()
+        SupabaseService.signOut()
         perfil = nil
     }
 
     func actualizarPerfil(_ nuevoPerfil: UserProfile) async throws {
-        try await FirebaseService.savePerfil(nuevoPerfil)
+        try await SupabaseService.savePerfil(nuevoPerfil)
         perfil = nuevoPerfil
     }
 
     func eliminarCuenta() async throws {
         guard let perfil else { return }
-        try await FirebaseService.deleteAccount(userId: perfil.id)
+        try await SupabaseService.deleteAccount(userId: perfil.id, esComercio: perfil.esComercio)
         self.perfil = nil
     }
 
     func recargarPerfil() async {
-        guard let usuario = FirebaseService.usuarioActual else { return }
-        perfil = try? await FirebaseService.fetchPerfil(userId: usuario.uid)
+        guard let usuario = SupabaseService.usuarioActualId else { return }
+        perfil = try? await SupabaseService.fetchPerfil(userId: usuario)
     }
 }
 

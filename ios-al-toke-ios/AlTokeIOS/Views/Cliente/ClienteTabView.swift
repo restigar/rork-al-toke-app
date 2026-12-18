@@ -167,9 +167,9 @@ struct ClienteHomeView: View {
         isLoading = comercios.isEmpty
         mensajeError = nil
         do {
-            comercios = try await FirebaseService.fetchComercios()
+            comercios = try await SupabaseService.fetchComercios()
         } catch {
-            mensajeError = FirebaseService.mensajeAmigable(error)
+            mensajeError = SupabaseService.mensajeAmigable(error)
         }
         isLoading = false
     }

@@ -167,15 +167,14 @@ struct CargarOfertaView: View {
 
         do {
             if let imagen, let data = imagen.jpegData(compressionQuality: 0.7) {
-                let path = "ofertas/\(perfil.id)/\(oferta.id).jpg"
-                oferta.imagenUrl = try await FirebaseService.subirImagen(data: data, path: path)
+                oferta.imagenUrl = try await SupabaseService.subirMediaOferta(data: data)
             }
-            try await FirebaseService.saveOferta(oferta)
+            try await SupabaseService.saveOferta(oferta)
             isLoading = false
             publicacionExitosa = "Vigencia:\nDesde: \(FechaHelper.formatearCompleto(inicio))\nHasta: \(FechaHelper.formatearCompleto(fin))"
         } catch {
             isLoading = false
-            mensajeError = FirebaseService.mensajeAmigable(error)
+            mensajeError = SupabaseService.mensajeAmigable(error)
         }
     }
 }
@@ -251,13 +250,13 @@ struct OfertasActivasView: View {
     private func cargar() async {
         guard let perfil = appState.perfil else { return }
         isLoading = ofertas.isEmpty
-        ofertas = (try? await FirebaseService.fetchOfertas(comercioId: perfil.id)) ?? []
+        ofertas = (try? await SupabaseService.fetchOfertas(comercioId: perfil.id)) ?? []
         isLoading = false
     }
 
     private func eliminar(_ oferta: Oferta?) async {
         guard let oferta else { return }
-        try? await FirebaseService.deleteOferta(id: oferta.id)
+        try? await SupabaseService.deleteOferta(id: oferta.id)
         ofertas.removeAll { $0.id == oferta.id }
         ofertaAEliminar = nil
     }

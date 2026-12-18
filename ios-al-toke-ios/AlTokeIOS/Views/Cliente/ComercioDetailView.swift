@@ -216,7 +216,7 @@ struct ComercioDetailView: View {
 
     private func cargarOfertas() async {
         isLoadingOfertas = true
-        ofertas = (try? await FirebaseService.fetchOfertas(comercioId: comercio.id))?
+        ofertas = (try? await SupabaseService.fetchOfertas(comercioId: comercio.id))?
             .filter { $0.estaVigente() } ?? []
         isLoadingOfertas = false
     }

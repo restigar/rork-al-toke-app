@@ -231,7 +231,7 @@ struct InformacionComercioView: View {
             try await appState.actualizarPerfil(perfil)
             dismiss()
         } catch {
-            mensajeError = FirebaseService.mensajeAmigable(error)
+            mensajeError = SupabaseService.mensajeAmigable(error)
         }
         isSaving = false
     }

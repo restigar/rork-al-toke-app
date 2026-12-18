@@ -198,7 +198,7 @@ struct ClientePerfilView: View {
         do {
             try await appState.eliminarCuenta()
         } catch {
-            mensajeError = FirebaseService.mensajeAmigable(error)
+            mensajeError = SupabaseService.mensajeAmigable(error)
         }
         isEliminando = false
     }
@@ -330,13 +330,12 @@ struct EditarPerfilView: View {
 
         do {
             if let imagenNueva, let data = imagenNueva.jpegData(compressionQuality: 0.7) {
-                let path = "perfiles/\(perfil.id)/\(UUID().uuidString).jpg"
-                perfil.fotoPerfil = try await FirebaseService.subirImagen(data: data, path: path)
+                perfil.fotoPerfil = try await SupabaseService.subirFotoPerfil(data: data)
             }
             try await appState.actualizarPerfil(perfil)
             dismiss()
         } catch {
-            mensajeError = FirebaseService.mensajeAmigable(error)
+            mensajeError = SupabaseService.mensajeAmigable(error)
         }
         isLoading = false
     }
