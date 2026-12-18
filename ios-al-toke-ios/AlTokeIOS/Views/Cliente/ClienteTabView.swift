@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreLocation
+import MapKit
 
 /// Vista principal del cliente: pestañas de comercios y perfil.
 struct ClienteTabView: View {
@@ -28,7 +29,9 @@ struct ClienteHomeView: View {
     @State private var ofertas: [Oferta] = []
     @State private var isLoading = true
     @State private var searchText = ""
-    @State private var soloAbiertos = false
+    @State private var filtro = 0 // 0 todos, 1 abiertos, 2 farmacias
+    @State private var porRelevancia = false
+    @State private var showMapa = false
     @State private var mensajeError: String?
 
     private var locationManager: LocationManager { LocationManager.shared }
@@ -64,9 +67,12 @@ struct ClienteHomeView: View {
                     || conOferta.contains($0.comercio.id)
             }
         }
-        if soloAbiertos {
+        if filtro == 1 {
             lista = lista.filter(\.estaAbierto)
+        } else if filtro == 2 {
+            lista = lista.filter { $0.comercio.rubro.lowercased().contains("farmacia") || $0.comercio.subRubro.lowercased().contains("farmacia") }
         }
+        if porRelevancia { return lista }
         return lista.sorted { ($0.distancia ?? .greatestFiniteMagnitude) < ($1.distancia ?? .greatestFiniteMagnitude) }
     }
 
@@ -118,6 +124,38 @@ struct ClienteHomeView: View {
                     Spacer()
                 } else {
                     List {
+                        if consulta.isEmpty && !ofertas.isEmpty {
+                            Section {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 10) {
+                                        ForEach(ofertas.shuffled().prefix(10)) { o in
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                if !o.imagenUrl.isEmpty && !OfertaMediaView.esVideo(o.imagenUrl) {
+                                                    OfertaMediaView(url: o.imagenUrl, height: 90).clipShape(.rect(cornerRadius: 8))
+                                                } else {
+                                                    ZStack {
+                                                        RoundedRectangle(cornerRadius: 8).fill(Color(hex: "#eef2f7")).frame(height: 90)
+                                                        Image(systemName: OfertaMediaView.esVideo(o.imagenUrl) ? "play.fill" : "tag").foregroundStyle(.brand)
+                                                    }
+                                                }
+                                                Text(o.titulo).font(.system(size: 13, weight: .semibold)).lineLimit(2).foregroundStyle(.appText)
+                                                Text("$ \(String(format: "%.0f", o.precio))").font(.system(size: 13, weight: .bold)).foregroundStyle(.accentGreen)
+                                                Text(o.comercioNombre).font(.system(size: 11)).foregroundStyle(.appSecondary).lineLimit(1)
+                                            }
+                                            .frame(width: 130)
+                                            .padding(8)
+                                            .background(Color.white)
+                                            .clipShape(.rect(cornerRadius: 12))
+                                            .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.appBorder, lineWidth: 1) }
+                                        }
+                                    }
+                                }
+                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                .listRowBackground(Color.clear)
+                            } header: {
+                                Text("Ofertas para vos").font(.system(size: 15, weight: .bold))
+                            }
+                        }
                         if !resultados.isEmpty {
                             Section {
                                 ForEach(resultados) { item in
@@ -156,6 +194,14 @@ struct ClienteHomeView: View {
             .toolbarBackground(Color.brand, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showMapa = true } label: { Label("Ver en mapa", systemImage: "map") }
+                }
+            }
+            .sheet(isPresented: $showMapa) {
+                ComerciosMapaView(comercios: resultados.map(\.comercio))
+            }
             .searchable(text: $searchText, prompt: "Buscar comercios, rubros u ofertas...")
             .task { await cargarComercios() }
             .refreshable { await cargarComercios() }
@@ -178,8 +224,10 @@ struct ClienteHomeView: View {
     private var filtroChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip("Todos", activo: !soloAbiertos) { soloAbiertos = false }
-                chip("Abiertos ahora", activo: soloAbiertos) { soloAbiertos = true }
+                chip("Todos", activo: filtro == 0) { filtro = 0 }
+                chip("Abiertos ahora", activo: filtro == 1) { filtro = 1 }
+                chip("Farmacias", activo: filtro == 2) { filtro = 2 }
+                chip(porRelevancia ? "Orden: relevancia" : "Orden: distancia", activo: false) { porRelevancia.toggle() }
             }
             .padding(.horizontal, 16)
         }
@@ -300,6 +348,28 @@ struct ComercioRow: View {
             Text(item.estaAbierto ? "Abierto" : "Cerrado")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(item.estaAbierto ? Color.accentGreen : .appSecondary)
+        }
+    }
+}
+
+
+/// Mapa con los comercios que tienen ubicación.
+struct ComerciosMapaView: View {
+    let comercios: [UserProfile]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Map {
+                ForEach(comercios.filter { $0.latitud != 0 || $0.longitud != 0 }) { c in
+                    Marker(c.nombreMostrado, coordinate: CLLocationCoordinate2D(latitude: c.latitud, longitude: c.longitud))
+                        .tint(Color.brand)
+                }
+                UserAnnotation()
+            }
+            .navigationTitle("Comercios cerca")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } } }
         }
     }
 }
