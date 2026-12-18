@@ -10,6 +10,9 @@ struct ClienteTabView: View {
             ClienteHomeView()
                 .tabItem { Label("Comercios", systemImage: "storefront") }
                 .tag(0)
+            OfertasDelDiaView()
+                .tabItem { Label("Del día", systemImage: "calendar") }
+                .tag(2)
             ClientePerfilView()
                 .tabItem { Label("Perfil", systemImage: "person.fill") }
                 .tag(1)
@@ -229,6 +232,14 @@ struct ComercioRow: View {
                 Text(item.comercio.nombreMostrado)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.appText)
+                if item.comercio.esFarmacia && item.comercio.estaDeTurno {
+                    Text("De turno")
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.accentAmber.opacity(0.18))
+                        .foregroundStyle(.accentAmber)
+                        .clipShape(.capsule)
+                }
                 if !item.comercio.subRubro.isEmpty || !item.comercio.rubro.isEmpty {
                     Text([item.comercio.rubro, item.comercio.subRubro].filter { !$0.isEmpty }.joined(separator: " • "))
                         .font(.system(size: 13))

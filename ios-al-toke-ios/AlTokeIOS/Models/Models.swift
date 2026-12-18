@@ -131,7 +131,10 @@ struct UserProfile: Identifiable, Equatable {
     var calle: String
     var ciudad: String
     var horarios: [DiaHorario]
+    var turnos: [Turno] = []
+    var estaDeTurno: Bool = false
 
+    var esFarmacia: Bool { rubro == "Salud y Cuidado Personal" && subRubro == "Farmacia" }
     var esCliente: Bool { type == "cliente" || role == UserRole.cliente.rawValue }
     var esComercio: Bool { type == "comercio" || role == UserRole.comercio.rawValue }
 
@@ -209,6 +212,8 @@ struct UserProfile: Identifiable, Equatable {
         self.calle = f["calle"] as? String ?? ""
         self.ciudad = f["ciudad"] as? String ?? ""
         self.horarios = (f["horarios"] as? [[String: Any]] ?? []).compactMap { DiaHorario(dictionary: $0) }
+        self.turnos = (f["turnos"] as? [[String: Any]] ?? []).compactMap { Turno(dictionary: $0) }
+        self.estaDeTurno = f["esta_de_turno"] as? Bool ?? false
     }
 
     /// Fila de la tabla `clientes` (snake_case).
@@ -260,6 +265,8 @@ struct UserProfile: Identifiable, Equatable {
             "latitud": latitud == 0 && longitud == 0 ? NSNull() : latitud,
             "longitud": latitud == 0 && longitud == 0 ? NSNull() : longitud,
             "horarios": horarios.map(\.dictionary),
+            "turnos": turnos.map(\.dictionary),
+            "esta_de_turno": estaDeTurno,
         ]
     }
 
@@ -393,5 +400,96 @@ enum Rubros {
 
     static func categorias(tipo: String) -> [String] {
         tipo == "Comercio" ? comercios.map(\.categoria) : [""]
+    }
+}
+
+
+/// Turno de una farmacia: fecha "yyyy-MM-dd" y horas "HH:mm".
+nonisolated struct Turno: Equatable, Sendable {
+    var fecha: String
+    var horaInicio: String
+    var horaFin: String
+
+    init(fecha: String, horaInicio: String, horaFin: String) {
+        self.fecha = fecha
+        self.horaInicio = horaInicio
+        self.horaFin = horaFin
+    }
+
+    init?(dictionary d: [String: Any]) {
+        guard let fecha = d["fecha"] as? String else { return nil }
+        self.fecha = String(fecha.prefix(10))
+        self.horaInicio = d["horaInicio"] as? String ?? ""
+        self.horaFin = d["horaFin"] as? String ?? ""
+    }
+
+    var dictionary: [String: Any] {
+        ["fecha": fecha, "horaInicio": horaInicio, "horaFin": horaFin]
+    }
+
+    static func clave(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
+    }
+}
+
+/// Oferta del día publicada por un cliente (tabla `ofertas_del_dia`).
+struct OfertaDelDia: Identifiable, Equatable {
+    var id: String
+    var clienteId: String
+    var clienteNombre: String
+    var titulo: String
+    var descripcion: String
+    var precio: Double
+    var fecha: Date
+    var imagenUrl: String = ""
+    var direccion: String = ""
+    var numeroContacto: String = ""
+    var latitud: Double?
+    var longitud: Double?
+    var ciudad: String = ""
+
+    init(id: String, clienteId: String, clienteNombre: String, titulo: String, descripcion: String,
+         precio: Double, fecha: Date) {
+        self.id = id; self.clienteId = clienteId; self.clienteNombre = clienteNombre
+        self.titulo = titulo; self.descripcion = descripcion; self.precio = precio; self.fecha = fecha
+    }
+
+    init?(row f: [String: Any]) {
+        guard let id = f["id"] as? String, let fechaStr = f["fecha"] as? String,
+              let fecha = Oferta.parseISO(fechaStr) else { return nil }
+        self.id = id
+        self.clienteId = f["cliente_id"] as? String ?? ""
+        self.clienteNombre = f["cliente_nombre"] as? String ?? ""
+        self.titulo = f["titulo"] as? String ?? ""
+        self.descripcion = f["descripcion"] as? String ?? ""
+        self.precio = (f["precio"] as? NSNumber)?.doubleValue ?? 0
+        self.fecha = fecha
+        self.imagenUrl = f["imagen_url"] as? String ?? ""
+        self.direccion = f["direccion"] as? String ?? ""
+        self.numeroContacto = f["numero_contacto"] as? String ?? ""
+        if let u = f["ubicacion"] as? [String: Any] {
+            self.latitud = (u["latitud"] as? NSNumber)?.doubleValue
+            self.longitud = (u["longitud"] as? NSNumber)?.doubleValue
+            self.ciudad = u["ciudad"] as? String ?? ""
+        }
+    }
+
+    var row: [String: Any] {
+        var ubicacion: Any = NSNull()
+        if let latitud, let longitud {
+            ubicacion = ["latitud": latitud, "longitud": longitud, "ciudad": ciudad]
+        }
+        return [
+            "id": id, "cliente_id": clienteId, "cliente_nombre": clienteNombre,
+            "titulo": titulo, "descripcion": descripcion, "precio": precio,
+            "fecha": Oferta.toISO(fecha),
+            "imagen_url": imagenUrl.isEmpty ? NSNull() : imagenUrl,
+            "direccion": direccion.isEmpty ? NSNull() : direccion,
+            "numero_contacto": numeroContacto.isEmpty ? NSNull() : numeroContacto,
+            "ubicacion": ubicacion,
+        ]
     }
 }

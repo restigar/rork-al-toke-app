@@ -4,6 +4,7 @@ import SwiftUI
 struct ComercioDashboardView: View {
     @Environment(AppState.self) private var appState
     @State private var showEditar = false
+    @State private var verComoCliente = false
     @State private var showEliminarConfirmacion = false
     @State private var isEliminando = false
 
@@ -25,6 +26,18 @@ struct ComercioDashboardView: View {
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .tint(.brand)
+            .fullScreenCover(isPresented: $verComoCliente) {
+                ZStack(alignment: .topTrailing) {
+                    ClienteTabView()
+                    Button { verComoCliente = false } label: {
+                        Label("Volver al panel", systemImage: "xmark.circle.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(.ultraThickMaterial).clipShape(.capsule)
+                    }
+                    .padding(.top, 6).padding(.trailing, 12)
+                }
+            }
             .sheet(isPresented: $showEditar) {
                 EditarPerfilView()
             }
@@ -122,6 +135,13 @@ struct ComercioDashboardView: View {
 
     private var acciones: some View {
         VStack(spacing: 12) {
+            if appState.perfil?.esFarmacia == true {
+                NavigationLink {
+                    MarcarTurnoView()
+                } label: {
+                    tarjetaAccion(icono: "cross.case.fill", titulo: "De Turno", colorIcono: .accentAmber, fondoIcono: Color(hex: "#fef3c7"))
+                }
+            }
             NavigationLink {
                 CargarOfertaView()
             } label: {
@@ -136,6 +156,11 @@ struct ComercioDashboardView: View {
                 OfertasActivasView()
             } label: {
                 tarjetaAccion(icono: "list.bullet", titulo: "Ofertas Activas", colorIcono: .accentAmber, fondoIcono: Color(hex: "#fef3c7"))
+            }
+            Button {
+                verComoCliente = true
+            } label: {
+                tarjetaAccion(icono: "eye.fill", titulo: "Ver como Cliente", colorIcono: Color(hex: "#9333ea"), fondoIcono: Color(hex: "#f3e8ff"))
             }
         }
     }

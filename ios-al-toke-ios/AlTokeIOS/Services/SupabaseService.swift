@@ -261,6 +261,26 @@ enum SupabaseService {
         guard (200..<300).contains(status) else { throw errorDe(data, status) }
     }
 
+    // MARK: - Ofertas del día
+
+    static func fetchOfertasDelDia() async throws -> [OfertaDelDia] {
+        let (data, status) = try await request(path: "/rest/v1/ofertas_del_dia?select=*&order=fecha.desc&limit=1000")
+        guard status == 200 else { throw errorDe(data, status) }
+        return (json(data) as? [[String: Any]] ?? []).compactMap { OfertaDelDia(row: $0) }
+    }
+
+    static func saveOfertaDelDia(_ oferta: OfertaDelDia) async throws {
+        let body = try JSONSerialization.data(withJSONObject: oferta.row)
+        let (data, status) = try await request(path: "/rest/v1/ofertas_del_dia", method: "POST", body: body,
+                                               extra: ["Prefer": "resolution=merge-duplicates,return=minimal"])
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
+    static func deleteOfertaDelDia(id: String) async throws {
+        let (data, status) = try await request(path: "/rest/v1/ofertas_del_dia?id=eq.\(id)", method: "DELETE")
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
     // MARK: - Storage (buckets públicos; ruta <uid>/<archivo>)
 
     /// Sube un archivo a `<bucket>/<uid>/<nombre>` y devuelve su URL pública.
