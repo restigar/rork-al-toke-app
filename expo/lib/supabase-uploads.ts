@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import { File as ExpoFile } from 'expo-file-system';
 import { supabase, isSupabaseConfigured } from './supabase';
 
 /** Rol del dueño del archivo. */
@@ -90,11 +92,7 @@ export async function validarYLeerArchivo(asset: PickerAsset): Promise<ArchivoVa
   }
 
   // fetch() soporta URIs locales (file://) en nativo y blob: en web
-  const response = await fetch(asset.uri);
-  if (!response.ok) {
-    throw new Error('No se pudo leer el archivo seleccionado.');
-  }
-  const buffer = await response.arrayBuffer();
+  const buffer = await leerBytesDeUri(asset.uri);
 
   if (buffer.byteLength === 0) {
     throw new Error('El archivo está vacío o dañado.');
@@ -112,6 +110,26 @@ export async function validarYLeerArchivo(asset: PickerAsset): Promise<ArchivoVa
   const fileName = `${Date.now()}-${limpiarNombre(asset.fileName || `archivo.${extensionFinal}`)}`;
 
   return { buffer, mimeType, tipo, fileName };
+}
+
+/**
+ * Lee un archivo del celular (file://, content://) o remoto y devuelve sus bytes.
+ * En Android/iOS usa expo-file-system (fetch no siempre lee content:// ni file://
+ * en Expo Go); si eso falla, prueba con fetch.
+ */
+export async function leerBytesDeUri(uri: string): Promise<ArrayBuffer> {
+  if (Platform.OS !== 'web' && !uri.startsWith('http') && !uri.startsWith('blob:')) {
+    try {
+      return await new ExpoFile(uri).arrayBuffer();
+    } catch (e) {
+      console.log('ℹ️ expo-file-system no pudo leer el archivo, pruebo con fetch:', e instanceof Error ? e.message : e);
+    }
+  }
+  const response = await fetch(uri);
+  if (!response.ok) {
+    throw new Error('No se pudo leer el archivo seleccionado.');
+  }
+  return response.arrayBuffer();
 }
 
 /** ¿Es una URI local del celular (file/content/ph) y no una URL remota? */
@@ -219,41 +237,42 @@ export async function subirArchivo(params: {
 /**
  * Sube la foto de perfil al bucket público (comercios-public, carpeta propia
  * del usuario) y devuelve la URL pública permanente.
- * Si algo falla, devuelve el URI original (fail-open).
+ * Si ya es una URL remota la devuelve igual. Si es un archivo local y no se
+ * puede subir, LANZA un error (nunca devuelve la ruta local).
  */
 export async function subirFotoPerfil(uri: string, uid: string): Promise<string> {
-  if (!uri || uri.startsWith('http') || !isSupabaseConfigured || !uid) {
+  if (!uri || uri.startsWith('http')) {
     return uri;
   }
-
-  try {
-    const response = await fetch(uri);
-    if (!response.ok) {
-      return uri;
-    }
-    const buffer = await response.arrayBuffer();
-    if (buffer.byteLength === 0 || buffer.byteLength > MAX_IMAGE_BYTES) {
-      return uri;
-    }
-
-    const extension = (uri.split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-    const mime = extension === 'png' ? 'image/png' : 'image/jpeg';
-    const storagePath = `${uid}/perfil-${Date.now()}.${extension}`;
-
-    const { error } = await supabase.storage
-      .from(BUCKET_COMERCIOS)
-      .upload(storagePath, buffer, { contentType: mime, upsert: true });
-
-    if (error) {
-      console.log('ℹ️ No se pudo subir la foto de perfil:', error.message);
-      return uri;
-    }
-
-    const { data } = supabase.storage.from(BUCKET_COMERCIOS).getPublicUrl(storagePath);
-    return data.publicUrl || uri;
-  } catch {
-    return uri;
+  if (!isSupabaseConfigured || !uid) {
+    throw new Error('No se pudo subir la foto: falta iniciar sesión.');
   }
+
+  const buffer = await leerBytesDeUri(uri);
+  if (buffer.byteLength === 0) {
+    throw new Error('La foto está vacía o dañada. Elegí otra.');
+  }
+  if (buffer.byteLength > MAX_IMAGE_BYTES) {
+    throw new Error('La foto supera los 10 MB permitidos.');
+  }
+
+  let extension = (uri.split(/[?#]/)[0].split('.').pop() ?? 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!extension || extension.length > 5) extension = 'jpg';
+  const mime = extension === 'png' ? 'image/png' : 'image/jpeg';
+  const storagePath = `${uid}/perfil-${Date.now()}.${extension}`;
+
+  const { error } = await supabase.storage
+    .from(BUCKET_COMERCIOS)
+    .upload(storagePath, buffer, { contentType: mime, upsert: true });
+  if (error) {
+    throw new Error(`No se pudo subir la foto de perfil: ${error.message}`);
+  }
+
+  const { data } = supabase.storage.from(BUCKET_COMERCIOS).getPublicUrl(storagePath);
+  if (!data.publicUrl) {
+    throw new Error('No se pudo obtener la URL de la foto.');
+  }
+  return data.publicUrl;
 }
 
 /**

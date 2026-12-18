@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Linking,
   Platform,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter, useLocalSearchParams, Href } from 'expo-router';
@@ -105,6 +106,19 @@ export default function BuscarOfertas() {
 
     return visibles;
   }, [resultados, vigenciaFiltro, filtro, orden]);
+
+  // Comercios que coinciden con la búsqueda (nombre, rubro o subrubro) o que
+  // tienen alguna de las ofertas encontradas.
+  const comerciosCoincidentes = useMemo(() => {
+    const normalizar = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const palabras = normalizar(searchQuery).split(/\s+/).filter(w => w.length > 1);
+    if (palabras.length === 0) return [] as Comercio[];
+    const idsConOferta = new Set(resultados.map(o => o.comercioId));
+    return comercios.filter(c => {
+      const texto = normalizar(`${c.nombre ?? ''} ${c.name ?? ''} ${c.rubro ?? ''} ${c.subRubro ?? ''}`);
+      return palabras.some(w => texto.includes(w)) || idsConOferta.has(c.id);
+    });
+  }, [comercios, searchQuery, resultados]);
 
   const cantidadVigentes = useMemo(() => resultados.filter(esVigente).length, [resultados]);
   const cantidadProximas = useMemo(() => resultados.filter(esProxima).length, [resultados]);
@@ -393,6 +407,36 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
           </View>
         ) : (
           <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+            {comerciosCoincidentes.length > 0 && (
+              <View style={styles.comerciosSeccion}>
+                <Text style={styles.comerciosTitulo}>Comercios</Text>
+                {comerciosCoincidentes.map((c) => (
+                  <TouchableOpacity
+                    key={c.id}
+                    style={styles.comercioFila}
+                    onPress={() => verMasOfertas(c.id)}
+                    activeOpacity={0.8}
+                  >
+                    {c.fotoPerfil && !c.fotoPerfil.startsWith('file:') ? (
+                      <Image source={{ uri: c.fotoPerfil }} style={styles.comercioFoto} />
+                    ) : (
+                      <View style={[styles.comercioFoto, styles.comercioFotoVacia]}>
+                        <Store size={22} color="#1a2332" />
+                      </View>
+                    )}
+                    <View style={styles.comercioInfo}>
+                      <Text style={styles.comercioFilaNombre} numberOfLines={1}>{c.nombre || c.name}</Text>
+                      {(c.rubro || c.ubicacion?.ciudad) ? (
+                        <Text style={styles.comercioFilaSub} numberOfLines={1}>
+                          {[c.rubro, c.ubicacion?.ciudad].filter(Boolean).join(' · ')}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text style={styles.comercioVer}>Ver</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
             {resultadosVisibles.length === 0 ? (
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>
@@ -494,6 +538,27 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
 }
 
 const styles = StyleSheet.create({
+  comerciosSeccion: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
+  comerciosTitulo: { fontSize: 16, fontWeight: '700', color: '#1a2332', marginBottom: 2 },
+  comercioFila: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 10,
+    gap: 12,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+  },
+  comercioFoto: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#e5e7eb' },
+  comercioFotoVacia: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#9dd9c1' },
+  comercioInfo: { flex: 1 },
+  comercioFilaNombre: { fontSize: 15, fontWeight: '700', color: '#1a2332' },
+  comercioFilaSub: { fontSize: 13, color: '#6b7280', marginTop: 2 },
+  comercioVer: { fontSize: 14, fontWeight: '700', color: '#1a2332' },
   container: {
     flex: 1,
     backgroundColor: '#f9fafb',

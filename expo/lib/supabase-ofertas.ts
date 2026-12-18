@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from './supabase';
-import { esUriLocal } from './supabase-uploads';
+import { esUriLocal, leerBytesDeUri } from './supabase-uploads';
 import type { Oferta, OfertaDelDia } from '../types';
 
 export { esUriLocal };
@@ -94,11 +94,12 @@ export async function subirMediaOferta(uri: string, ownerId: string): Promise<st
     throw new Error('No se pudo subir la foto/video: falta la sesión para publicar.');
   }
 
-  const response = await fetch(uri);
-  if (!response.ok) {
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await leerBytesDeUri(uri);
+  } catch {
     throw new Error('No se pudo leer la foto/video seleccionado. Volvé a elegirlo.');
   }
-  const buffer = await response.arrayBuffer();
   if (buffer.byteLength === 0) {
     throw new Error('La foto/video seleccionado está vacío. Volvé a elegirlo.');
   }

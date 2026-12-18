@@ -145,11 +145,11 @@ export const actualizarPerfil = async (
     // celulares se vería rota); el cambio queda solo en este celular.
     const foto = datos.foto_perfil;
     if (typeof foto === 'string' && esUriLocal(foto)) {
-      const subida = await subirFotoPerfil(foto, uid);
-      if (esUriLocal(subida)) {
+      try {
+        datos.foto_perfil = await subirFotoPerfil(foto, uid);
+      } catch (e) {
+        console.log('ℹ️ No se pudo subir la foto de perfil:', e instanceof Error ? e.message : e);
         delete datos.foto_perfil;
-      } else {
-        datos.foto_perfil = subida;
       }
     }
     const tabla = tipo === 'cliente' ? 'clientes' : 'comercios';
@@ -244,7 +244,13 @@ export const guardarComercioRemoto = async (comercio: Comercio): Promise<string>
     throw new Error('Tu sesión venció. Cerrá sesión y volvé a ingresar para guardar.');
   }
 
-  const fotoUrl = await subirFotoPerfil(comercio.fotoPerfil ?? '', uid);
+  let fotoUrl = '';
+  let errorFoto: string | null = null;
+  try {
+    fotoUrl = await subirFotoPerfil(comercio.fotoPerfil ?? '', uid);
+  } catch (e) {
+    errorFoto = e instanceof Error ? e.message : 'No se pudo subir la foto de perfil.';
+  }
 
   const fila: Record<string, unknown> = {
     id: uid,
@@ -257,7 +263,8 @@ export const guardarComercioRemoto = async (comercio: Comercio): Promise<string>
   }
   if (comercio.rubro !== undefined) fila.rubro = comercio.rubro || null;
   if (comercio.subRubro !== undefined) fila.sub_rubro = comercio.subRubro || null;
-  if (comercio.fotoPerfil !== undefined) fila.foto_perfil = fotoUrl || null;
+  // Con error de subida no tocamos foto_perfil: nunca se guarda una ruta local.
+  if (comercio.fotoPerfil !== undefined && !errorFoto) fila.foto_perfil = fotoUrl || null;
   if (comercio.facebook !== undefined) fila.facebook = comercio.facebook || null;
   if (comercio.instagram !== undefined) fila.instagram = comercio.instagram || null;
   if (comercio.website !== undefined) fila.website = comercio.website || null;
@@ -283,6 +290,9 @@ export const guardarComercioRemoto = async (comercio: Comercio): Promise<string>
   }
   if (error) {
     throw new Error(error.message);
+  }
+  if (errorFoto) {
+    throw new Error(errorFoto);
   }
   return fotoUrl;
 };

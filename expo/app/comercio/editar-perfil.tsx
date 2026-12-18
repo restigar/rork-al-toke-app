@@ -141,7 +141,13 @@ export default function EditarPerfilComercio() {
         return;
       }
 
-      const fotoUrl = await subirFotoPerfil(imageUri, user?.id || '');
+      let fotoUrl: string;
+      try {
+        fotoUrl = await subirFotoPerfil(imageUri, user?.id || '');
+      } catch (e) {
+        Alert.alert('No se pudo subir la foto', e instanceof Error ? e.message : 'Probá de nuevo en unos segundos.');
+        return;
+      }
       setFotoPerfil(fotoUrl);
       await updateUser({ fotoPerfil: fotoUrl });
       Alert.alert('Éxito', 'Foto de perfil actualizada');
