@@ -404,6 +404,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Usamos Face ID para que ingreses a tu cuenta sin escribir la contraseña.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Usamos el micrófono para que puedas buscar ofertas y comercios hablando.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Usamos tu ubicación para mostrarte los comercios cercanos y calcular distancias.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -438,6 +440,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Usamos Face ID para que ingreses a tu cuenta sin escribir la contraseña.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Usamos el micrófono para que puedas buscar ofertas y comercios hablando.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Usamos tu ubicación para mostrarte los comercios cercanos y calcular distancias.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

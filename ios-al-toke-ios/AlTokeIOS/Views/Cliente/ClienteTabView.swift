@@ -29,6 +29,7 @@ struct ClienteHomeView: View {
     @State private var ofertas: [Oferta] = []
     @State private var isLoading = true
     @State private var searchText = ""
+    @State private var showVoz = false
     @State private var filtro = 0 // 0 todos, 1 abiertos, 2 farmacias
     @State private var porRelevancia = false
     @State private var showMapa = false
@@ -196,11 +197,17 @@ struct ClienteHomeView: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { showVoz = true } label: { Label("Buscar con voz", systemImage: "mic.fill") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showMapa = true } label: { Label("Ver en mapa", systemImage: "map") }
                 }
             }
             .sheet(isPresented: $showMapa) {
                 ComerciosMapaView(comercios: resultados.map(\.comercio))
+            }
+            .sheet(isPresented: $showVoz) {
+                VozBusquedaSheet { searchText = $0 }
             }
             .searchable(text: $searchText, prompt: "Buscar comercios, rubros u ofertas...")
             .task { await cargarComercios() }

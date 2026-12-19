@@ -211,11 +211,21 @@ struct LoginSheet: View {
     @State private var password = ""
     @State private var isLoading = false
     @State private var mensajeError: String?
+    @State private var ofrecerBiometria = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if BiometriaService.activada {
+                        Button { Task { await entrarConBiometria() } } label: {
+                            Label("Entrar con \(BiometriaService.nombre)", systemImage: "faceid")
+                                .font(.system(size: 16, weight: .semibold))
+                                .frame(maxWidth: .infinity).frame(height: 50)
+                                .background(Color.brand.opacity(0.1), in: .rect(cornerRadius: 12))
+                                .foregroundStyle(.brand)
+                        }
+                    }
                     FieldLabel(text: "Email")
                     TextField("tu@email.com", text: $email)
                         .textContentType(.emailAddress)
@@ -249,6 +259,12 @@ struct LoginSheet: View {
             .background(Color.white)
             .navigationTitle("Iniciar sesión")
             .navigationBarTitleDisplayMode(.inline)
+            .alert("¿Activar \(BiometriaService.nombre)?", isPresented: $ofrecerBiometria) {
+                Button("Activar") { BiometriaService.activar(email: email, password: password); dismiss() }
+                Button("Ahora no", role: .cancel) { dismiss() }
+            } message: {
+                Text("La próxima vez podés entrar con \(BiometriaService.nombre) sin escribir tu contraseña.")
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cerrar") { dismiss() }
@@ -266,9 +282,28 @@ struct LoginSheet: View {
         mensajeError = nil
         do {
             try await appState.iniciarSesion(email: email, password: password)
-            dismiss()
+            if BiometriaService.disponible && !BiometriaService.activada {
+                ofrecerBiometria = true
+            } else {
+                if BiometriaService.activada { BiometriaService.activar(email: email, password: password) }
+                dismiss()
+            }
         } catch {
             mensajeError = SupabaseService.mensajeAmigable(error)
+        }
+        isLoading = false
+    }
+
+    private func entrarConBiometria() async {
+        guard let c = BiometriaService.credenciales(), await BiometriaService.autenticar() else { return }
+        isLoading = true
+        mensajeError = nil
+        do {
+            try await appState.iniciarSesion(email: c.email, password: c.password)
+            dismiss()
+        } catch {
+            BiometriaService.desactivar()
+            mensajeError = "Tu contraseña cambió. Iniciá sesión con tu email y contraseña."
         }
         isLoading = false
     }
