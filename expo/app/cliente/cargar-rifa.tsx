@@ -100,13 +100,13 @@ export default function CargarRifa() {
   };
 
   const handlePublicar = async () => {
-    if (!(habilitadas ?? await rifasHabilitadas())) {
+    if (!(await rifasHabilitadas())) {
       setHabilitadas(false);
       Alert.alert('Rifas: próximamente', 'Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no se pueden publicar.');
       return;
     }
     if (!titulo || !descripcion || !precio) {
-      Alert.alert('Error', 'Por favor complete todos los campos');
+      Alert.alert('Error', 'Por favor completá todos los campos');
       return;
     }
 

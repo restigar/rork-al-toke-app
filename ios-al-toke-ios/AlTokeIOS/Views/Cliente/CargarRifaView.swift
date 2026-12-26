@@ -23,7 +23,7 @@ struct CargarRifaView: View {
     @State private var guardando = false
     @State private var buscandoUbicacion = false
     @State private var mensajeError: String?
-    @State private var publicada = false
+    @State private var avisoPublicacion: AvisoPublicacion?
     @State private var misRifas: [Rifa] = []
     @State private var editandoNueva = false
     @State private var editando: Rifa?
@@ -32,7 +32,6 @@ struct CargarRifaView: View {
     @State private var aSortear: Rifa?
     @State private var aEliminar: Rifa?
     @State private var habilitadas: Bool?
-    @State private var avisoProximamente = false
 
     private var cantidadNumero: Int { min(1000, Int(cantidad) ?? 0) }
     private var sinCupo: Bool { misRifas.count >= Rifa.maxActivas }
@@ -78,9 +77,10 @@ struct CargarRifaView: View {
             GrillaNumerosView(titulo: r.titulo, premio: r.descripcion, cantidad: r.cantidadNumeros,
                               vendidos: $borrador, editable: true)
         }
-        .alert("Tu rifa ya está publicada", isPresented: $publicada) { Button("OK") {} }
-        .alert("Rifas: próximamente", isPresented: $avisoProximamente) { Button("Entendido", role: .cancel) {} } message: {
-            Text("Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no se pueden publicar.")
+        .alert(avisoPublicacion?.titulo ?? "", isPresented: Binding(get: { avisoPublicacion != nil }, set: { if !$0 { avisoPublicacion = nil } }), presenting: avisoPublicacion) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { aviso in
+            Text(aviso.mensaje)
         }
         .alert("¿Ya se sorteó?", isPresented: Binding(get: { aSortear != nil }, set: { if !$0 { aSortear = nil } }), presenting: aSortear) { r in
             Button("Confirmar") { Task { await accion { try await SupabaseService.actualizarRifa(id: r.id, cambios: ["sorteada": true]) } } }
@@ -240,26 +240,36 @@ struct CargarRifaView: View {
 
     private func publicar() async {
         guard let perfil = appState.perfil, let uid = SupabaseService.usuarioActualId else { return }
+        // Mismo orden y textos que Android: primero el interruptor, después los campos.
         let habilitado = await SupabaseService.fetchRifasHabilitadas()
         habilitadas = habilitado
-        guard habilitado else { avisoProximamente = true; return }
-        guard !titulo.isEmpty, !descripcion.isEmpty, !precio.isEmpty else {
-            mensajeError = "Por favor completá todos los campos."; return
+        guard habilitado else {
+            avisoPublicacion = AvisoPublicacion(titulo: "Rifas: próximamente", mensaje: "Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no se pueden publicar.")
+            return
         }
-        guard let precioNum = Double(precio.replacingOccurrences(of: ",", with: ".")) else {
-            mensajeError = "El precio debe ser un número válido."; return
+        guard !titulo.isEmpty, !descripcion.isEmpty, !precio.isEmpty else {
+            avisoPublicacion = AvisoPublicacion(titulo: "Error", mensaje: "Por favor completá todos los campos"); return
+        }
+        guard let precioNum = Double(precio.replacingOccurrences(of: ",", with: ".")), precioNum >= 0 else {
+            avisoPublicacion = AvisoPublicacion(titulo: "Error", mensaje: "El precio debe ser un número válido"); return
         }
         guard cantidadNumero >= 1 else {
-            mensajeError = "Indicá la cantidad de números (de 1 a 1000, del 0 al 999)."; return
+            avisoPublicacion = AvisoPublicacion(titulo: "Error", mensaje: "Indicá la cantidad de números (de 1 a 1000, del 0 al 999)"); return
+        }
+        let hoy = Rifa.fechaISO(Date())
+        let maximo = Rifa.fechaISO(Calendar.current.date(byAdding: .day, value: Rifa.maxDiasSorteo, to: Date()) ?? Date())
+        let elegida = Rifa.fechaISO(fecha)
+        guard elegida >= hoy, elegida <= maximo else {
+            avisoPublicacion = AvisoPublicacion(titulo: "Error", mensaje: "El sorteo tiene que ser dentro de los próximos 30 días"); return
+        }
+        await cargarMias()
+        if sinCupo {
+            avisoPublicacion = AvisoPublicacion(titulo: "Límite alcanzado", mensaje: "Ya tenés 2 rifas activas. Cuando se sortee una vas a poder cargar otra."); return
         }
         guardando = true
         mensajeError = nil
         defer { guardando = false }
         do {
-            await cargarMias()
-            if sinCupo {
-                mensajeError = "Ya tenés 2 rifas activas. Cuando se sortee una vas a poder cargar otra."; return
-            }
             var r = Rifa(id: UUID().uuidString, clienteId: uid, clienteNombre: perfil.name, titulo: titulo,
                          descripcion: descripcion, precio: precioNum, fechaSorteo: Rifa.fechaISO(fecha),
                          cantidadNumeros: cantidadNumero, vendidos: vendidos.filter { $0 < cantidadNumero })
@@ -273,10 +283,17 @@ struct CargarRifaView: View {
             }
             try await SupabaseService.saveRifa(r)
             titulo = ""; descripcion = ""; precio = ""; vendidos = []; imagen = nil; item = nil
-            publicada = true
+            avisoPublicacion = AvisoPublicacion(titulo: "Éxito", mensaje: "Tu rifa ya está publicada")
             await cargarMias()
         } catch {
-            mensajeError = SupabaseService.mensajeAmigable(error)
+            avisoPublicacion = AvisoPublicacion(titulo: "No se pudo publicar", mensaje: SupabaseService.mensajeAmigable(error))
         }
     }
+}
+
+/// Aviso emergente al publicar una rifa, con los mismos textos que Android.
+private struct AvisoPublicacion: Identifiable {
+    let id = UUID()
+    let titulo: String
+    let mensaje: String
 }
