@@ -8,7 +8,7 @@ struct ClienteTabView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            ClienteHomeView()
+            ClienteHomeView(verOfertasDelDia: { tab = 2 })
                 .tabItem { Label("Comercios", systemImage: "storefront") }
                 .tag(0)
             OfertasDelDiaView()
@@ -24,7 +24,12 @@ struct ClienteTabView: View {
 
 /// Listado de comercios con búsqueda, filtro "abiertos" y distancia.
 struct ClienteHomeView: View {
+    var verOfertasDelDia: () -> Void = {}
     @Environment(AppState.self) private var appState
+    @State private var modo: ModoBusqueda = .ofertas
+    @State private var showCargarOferta = false
+    @State private var showCargarRifa = false
+    @State private var verRifas = false
     @State private var comercios: [UserProfile] = []
     @State private var ofertas: [Oferta] = []
     @State private var isLoading = true
@@ -37,16 +42,12 @@ struct ClienteHomeView: View {
 
     private var locationManager: LocationManager { LocationManager.shared }
 
-    private var consulta: String { searchText.trimmingCharacters(in: .whitespaces).lowercased() }
+    private var consulta: String { searchText.trimmingCharacters(in: .whitespaces) }
 
-    /// Ofertas vigentes que coinciden con la búsqueda.
+    /// Ofertas vigentes que coinciden con la búsqueda (solo en modo Ofertas).
     private var ofertasCoincidentes: [Oferta] {
-        guard !consulta.isEmpty else { return [] }
-        return ofertas.filter {
-            $0.titulo.lowercased().contains(consulta)
-                || $0.descripcion.lowercased().contains(consulta)
-                || $0.comercioNombre.lowercased().contains(consulta)
-        }
+        guard !consulta.isEmpty, modo == .ofertas else { return [] }
+        return ofertas.filter { Busqueda.coincide("\($0.titulo) \($0.descripcion) \($0.comercioNombre)", consulta) }
     }
 
     /// Comercios filtrados y ordenados por distancia si hay ubicación.
@@ -58,14 +59,13 @@ struct ClienteHomeView: View {
                 estaAbierto: comercio.horarios.isEmpty ? true : comercio.horarios.contains { $0.dia == FechaHelper.nombreDiaSemana(Date()) && $0.estaAbierto() }
             )
         }
-        if !searchText.isEmpty {
-            let query = searchText.lowercased()
-            let conOferta = Set(ofertasCoincidentes.map(\.comercioId))
+        if !consulta.isEmpty {
+            if modo == .ofertas { return [] }
+            // Comercios por nombre, rubro o por los productos de sus ofertas.
+            let conProducto = Set(ofertas.filter { Busqueda.coincide("\($0.titulo) \($0.descripcion)", consulta) }.map(\.comercioId))
             lista = lista.filter {
-                $0.comercio.nombreMostrado.lowercased().contains(query)
-                    || $0.comercio.rubro.lowercased().contains(query)
-                    || $0.comercio.subRubro.lowercased().contains(query)
-                    || conOferta.contains($0.comercio.id)
+                Busqueda.coincide("\($0.comercio.nombreMostrado) \($0.comercio.rubro) \($0.comercio.subRubro)", consulta)
+                    || conProducto.contains($0.comercio.id)
             }
         }
         if filtro == 1 {
@@ -92,7 +92,14 @@ struct ClienteHomeView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 header
-                filtroChips
+                Picker("Buscar", selection: $modo) {
+                    Text("Ofertas").tag(ModoBusqueda.ofertas)
+                    Text("Comercios").tag(ModoBusqueda.comercios)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+                if consulta.isEmpty || modo == .comercios { filtroChips }
                 if isLoading {
                     Spacer()
                     ProgressView("Cargando comercios...")
@@ -112,19 +119,25 @@ struct ClienteHomeView: View {
                     }
                     .padding(32)
                     Spacer()
-                } else if resultados.isEmpty && ofertasCoincidentes.isEmpty {
+                } else if !consulta.isEmpty && resultados.isEmpty && ofertasCoincidentes.isEmpty {
                     Spacer()
                     VStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 40))
                             .foregroundStyle(.appSecondary)
-                        Text("No se encontraron comercios")
+                        Text(modo == .ofertas ? "No se encontraron ofertas" : "No se encontraron comercios")
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(.appSecondary)
                     }
                     Spacer()
                 } else {
                     List {
+                        if consulta.isEmpty {
+                            menuAcciones
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                        }
                         if consulta.isEmpty && !ofertas.isEmpty {
                             Section {
                                 ScrollView(.horizontal, showsIndicators: false) {
@@ -176,7 +189,18 @@ struct ClienteHomeView: View {
                         if !ofertasCoincidentes.isEmpty {
                             Section {
                                 ForEach(ofertasCoincidentes) { oferta in
-                                    OfertaCard(oferta: oferta)
+                                    VStack(spacing: 8) {
+                                        OfertaCard(oferta: oferta)
+                                        if let url = enlaceWhatsApp(oferta) {
+                                            Link(destination: url) {
+                                                Label("WhatsApp del comercio", systemImage: "message.fill")
+                                                    .font(.system(size: 14, weight: .semibold))
+                                                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                                                    .background(Color.whatsapp).foregroundStyle(.white).clipShape(.capsule)
+                                            }
+                                            .buttonStyle(.borderless)
+                                        }
+                                    }
                                         .listRowSeparator(.hidden)
                                         .listRowBackground(Color.clear)
                                         .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
@@ -209,10 +233,47 @@ struct ClienteHomeView: View {
             .sheet(isPresented: $showVoz) {
                 VozBusquedaSheet { searchText = $0 }
             }
-            .searchable(text: $searchText, prompt: "Buscar comercios, rubros u ofertas...")
+            .searchable(text: $searchText, prompt: modo == .ofertas ? "Buscar ofertas..." : "Buscar comercios o productos...")
+            .navigationDestination(isPresented: $verRifas) { VerRifasView() }
+            .sheet(isPresented: $showCargarOferta) { NavigationStack { CargarOfertaDiaView() } }
+            .sheet(isPresented: $showCargarRifa) { NavigationStack { CargarRifaView() } }
             .task { await cargarComercios() }
             .refreshable { await cargarComercios() }
         }
+    }
+
+    private var menuAcciones: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                accion("Ver Ofertas del Día", "calendar", Color(hex: "#16a34a"), verOfertasDelDia)
+                accion("Cargar Oferta del Día", "tag", Color(hex: "#2563eb")) { showCargarOferta = true }
+            }
+            HStack(spacing: 8) {
+                accion("Ver Rifas", "ticket", Color(hex: "#d97706")) { verRifas = true }
+                accion("Cargar Rifa", "plus.rectangle.on.rectangle", Color(hex: "#db2777")) { showCargarRifa = true }
+            }
+        }
+    }
+
+    private func accion(_ titulo: String, _ icono: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icono).font(.system(size: 22)).foregroundStyle(color)
+                Text(titulo).font(.system(size: 13, weight: .semibold)).foregroundStyle(.appText)
+                    .multilineTextAlignment(.center).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .padding(6)
+            .background(Color.white)
+            .clipShape(.rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).stroke(Color.appBorder, lineWidth: 1) }
+        }
+        .buttonStyle(.borderless)
+    }
+
+    private func enlaceWhatsApp(_ oferta: Oferta) -> URL? {
+        guard let comercio = comercios.first(where: { $0.id == oferta.comercioId }) else { return nil }
+        return WhatsApp.url(comercio.phone, mensaje: "Hola, vi la oferta \"\(oferta.titulo)\" en Al Toke")
     }
 
     private var header: some View {

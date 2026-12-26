@@ -194,6 +194,7 @@ enum SupabaseService {
         if esComercio {
             _ = try await request(path: "/rest/v1/ofertas?comercio_id=eq.\(userId)", method: "DELETE")
         }
+        _ = try? await request(path: "/rest/v1/rifas?cliente_id=eq.\(userId)", method: "DELETE")
         let tabla = esComercio ? "comercios" : "clientes"
         let (data, status) = try await request(path: "/rest/v1/\(tabla)?id=eq.\(userId)", method: "DELETE")
         guard (200..<300).contains(status) else { throw errorDe(data, status) }
@@ -279,6 +280,45 @@ enum SupabaseService {
     static func deleteOfertaDelDia(id: String) async throws {
         let (data, status) = try await request(path: "/rest/v1/ofertas_del_dia?id=eq.\(id)", method: "DELETE")
         guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
+    // MARK: - Rifas
+
+    private static func errorRifa(_ data: Data, _ status: Int) -> ServiceError {
+        let mensaje = errorDe(data, status).message
+        if mensaje.contains("rifas") && (mensaje.contains("does not exist") || mensaje.contains("schema cache")) {
+            return ServiceError(message: "Las rifas todavía no están habilitadas en la base de datos (falta crear la tabla).")
+        }
+        return ServiceError(message: mensaje)
+    }
+
+    /// Rifas activas: sin sortear y con fecha de sorteo desde hoy.
+    static func fetchRifas() async throws -> [Rifa] {
+        let (data, status) = try await request(path: "/rest/v1/rifas?sorteada=eq.false&fecha_sorteo=gte.\(Rifa.fechaISO(Date()))&select=*&order=fecha_sorteo.asc&limit=500")
+        guard status == 200 else { throw errorRifa(data, status) }
+        return (json(data) as? [[String: Any]] ?? []).compactMap { Rifa(row: $0) }
+    }
+
+    static func saveRifa(_ rifa: Rifa) async throws {
+        let body = try JSONSerialization.data(withJSONObject: rifa.row)
+        let (data, status) = try await request(path: "/rest/v1/rifas", method: "POST", body: body,
+                                               extra: ["Prefer": "return=minimal"])
+        guard (200..<300).contains(status) else { throw errorRifa(data, status) }
+    }
+
+    static func actualizarRifa(id: String, cambios: [String: Any]) async throws {
+        let body = try JSONSerialization.data(withJSONObject: cambios)
+        let (data, status) = try await request(path: "/rest/v1/rifas?id=eq.\(id)&select=id", method: "PATCH", body: body,
+                                               extra: ["Prefer": "return=representation"])
+        guard (200..<300).contains(status) else { throw errorRifa(data, status) }
+        if (json(data) as? [[String: Any]])?.isEmpty != false {
+            throw ServiceError(message: "No se pudo actualizar la rifa. Volvé a iniciar sesión.")
+        }
+    }
+
+    static func deleteRifa(id: String) async throws {
+        let (data, status) = try await request(path: "/rest/v1/rifas?id=eq.\(id)", method: "DELETE")
+        guard (200..<300).contains(status) else { throw errorRifa(data, status) }
     }
 
     // MARK: - Storage (buckets públicos; ruta <uid>/<archivo>)

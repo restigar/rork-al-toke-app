@@ -17,6 +17,7 @@ import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
 import { generateText } from '@rork-ai/toolkit-sdk';
 import type { Comercio } from '../../types';
+import { coincide } from '../../lib/busqueda';
 
 interface ComercioConDistancia extends Comercio {
   distancia?: number;
@@ -32,7 +33,7 @@ export default function BuscarComercios() {
   const searchQuery = (params.q as string) || '';
   const insets = useSafeAreaInsets();
   
-  const { comercios, recargar } = useBusiness();
+  const { comercios, ofertas, recargar } = useBusiness();
   useFocusEffect(React.useCallback(() => { recargar(); }, [recargar]));
   
   const [resultados, setResultados] = useState<ComercioConDistancia[]>([]);
@@ -54,7 +55,7 @@ export default function BuscarComercios() {
       buscarConIA();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, userLocation]);
+  }, [searchQuery, userLocation, comercios, ofertas]);
 
   useEffect(() => {
     ordenarYFiltrarResultados();
@@ -128,30 +129,31 @@ export default function BuscarComercios() {
       setIsLoading(true);
       console.log('Buscando comercios con IA:', searchQuery);
 
-      const prompt = `Analiza la siguiente búsqueda del usuario: "${searchQuery}"
+      const productos = (id: string) => ofertas
+        .filter(o => o.comercioId === id && new Date(o.vigenciaFin) > new Date())
+        .map(o => `${o.titulo} ${o.descripcion}`)
+        .join('; ');
 
-Los comercios disponibles son:
-${comercios.map((c, i) => `${i + 1}. ${c.nombre} - ${c.rubro} (${c.subRubro || ''})`).join('\n')}
+      // Primero coincidencias directas: nombre, rubro y productos que ofrece.
+      let comerciosSeleccionados: ComercioConDistancia[] = comercios.filter(c =>
+        coincide(`${c.nombre} ${c.rubro ?? ''} ${c.subRubro ?? ''} ${productos(c.id)}`, searchQuery));
 
-Devuelve SOLO los números de los comercios que coincidan semánticamente con la búsqueda. 
-Por ejemplo, si busca "farmacia", incluye farmacias.
-Si busca "comida", incluye restaurantes, pizzerías, panaderías, etc.
-Si busca "ropa", incluye tiendas de ropa, boutiques, etc.
+      if (comerciosSeleccionados.length === 0 && comercios.length > 0) {
+        const prompt = `Búsqueda del usuario: "${searchQuery}"
 
-Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguno" si no hay coincidencias.`;
+Comercios disponibles:
+${comercios.map((c, i) => `${i + 1}. ${c.nombre} - ${c.rubro} (${c.subRubro || ''}) Productos: ${productos(c.id)}`).join('\n')}
 
-      const respuesta = await generateText(prompt);
-      console.log('Respuesta IA:', respuesta);
-
-      let comerciosSeleccionados: ComercioConDistancia[] = [];
-
-      if (respuesta.toLowerCase().includes('ninguno')) {
-        comerciosSeleccionados = [];
-      } else {
-        const indices = respuesta.match(/\d+/g)?.map(n => parseInt(n) - 1) || [];
-        comerciosSeleccionados = indices
-          .filter(i => i >= 0 && i < comercios.length)
-          .map(i => comercios[i]);
+Devolvé SOLO los números de los comercios que vendan o presten lo buscado (ej: "pan" incluye panaderías), separados por comas, o "ninguno".`;
+        try {
+          const respuesta = await generateText(prompt);
+          const indices = respuesta.toLowerCase().includes('ninguno')
+            ? []
+            : respuesta.match(/\d+/g)?.map(n => parseInt(n, 10) - 1) ?? [];
+          comerciosSeleccionados = comercios.filter((_, i) => indices.includes(i));
+        } catch (e) {
+          console.log('ℹ️ Búsqueda con IA no disponible:', e instanceof Error ? e.message : e);
+        }
       }
 
       const comerciosConDatos = comerciosSeleccionados.map(comercio => {
@@ -179,7 +181,7 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguno" si no
       console.error('Error en búsqueda con IA:', error);
       setIsLoading(false);
     }
-  }, [searchQuery, comercios, userLocation]);
+  }, [searchQuery, comercios, ofertas, userLocation]);
 
   const ordenarYFiltrarResultados = useCallback(() => {
     setResultados((prevResultados) => {

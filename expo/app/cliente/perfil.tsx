@@ -19,7 +19,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Search, Calendar, LogOut, Settings, Tag, Mic, Trash2, ChevronLeft, User, MessageCircle, Mail, Map, Play } from 'lucide-react-native';
+import { Search, Calendar, LogOut, Settings, Tag, Mic, Trash2, ChevronLeft, User, MessageCircle, Mail, Map, Play, Ticket, TicketPlus } from 'lucide-react-native';
 import {
   useAudioRecorder,
   RecordingPresets,
@@ -769,6 +769,16 @@ export default function ClientePerfil() {
                 <Text style={styles.actionTitle} numberOfLines={2}>
                   {abriendoMapa ? 'Buscando...' : 'Ver en Mapa'}
                 </Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.accionesRow}>
+              <TouchableOpacity style={styles.actionTile} onPress={() => router.push('/cliente/ver-rifas' as any)}>
+                <Ticket size={24} color="#d97706" />
+                <Text style={styles.actionTitle} numberOfLines={2}>Ver Rifas</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.actionTile} onPress={() => router.push('/cliente/cargar-rifa' as any)}>
+                <TicketPlus size={24} color="#db2777" />
+                <Text style={styles.actionTitle} numberOfLines={2}>Cargar Rifa</Text>
               </TouchableOpacity>
             </View>
           </View>

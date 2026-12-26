@@ -8,16 +8,17 @@ import {
   ActivityIndicator,
   Linking,
   Platform,
-  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter, useLocalSearchParams, Href } from 'expo-router';
-import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, CalendarDays } from 'lucide-react-native';
+import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, CalendarDays, MessageCircle } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
 import { generateText } from '@rork-ai/toolkit-sdk';
 import type { Oferta, Comercio } from '../../types';
 import OfertaMedia from '../../components/OfertaMedia';
+import { coincide } from '../../lib/busqueda';
+import { urlWhatsApp } from '../../lib/whatsapp';
 
 interface OfertaConDistancia extends Oferta {
   comercio?: Comercio;
@@ -67,7 +68,6 @@ export default function BuscarOfertas() {
   const [filtro, setFiltro] = useState<FiltroType>('todos');
   const [showOrdenMenu, setShowOrdenMenu] = useState<boolean>(false);
   const [showFiltroMenu, setShowFiltroMenu] = useState<boolean>(false);
-  const [mostrandoTodas, setMostrandoTodas] = useState<boolean>(false);
   const [vigenciaFiltro, setVigenciaFiltro] = useState<VigenciaFiltro>('vigentes');
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export default function BuscarOfertas() {
     } else {
       mostrarTodas();
     }
-  }, [searchQuery, userLocation]);
+  }, [searchQuery, userLocation, ofertas, comercios]);
 
   // Resultados visibles: se calculan desde la base sin modificarla, así
   // cambiar de pestaña, orden o filtro nunca pierde ofertas.
@@ -106,19 +106,6 @@ export default function BuscarOfertas() {
 
     return visibles;
   }, [resultados, vigenciaFiltro, filtro, orden]);
-
-  // Comercios que coinciden con la búsqueda (nombre, rubro o subrubro) o que
-  // tienen alguna de las ofertas encontradas.
-  const comerciosCoincidentes = useMemo(() => {
-    const normalizar = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    const palabras = normalizar(searchQuery).split(/\s+/).filter(w => w.length > 1);
-    if (palabras.length === 0) return [] as Comercio[];
-    const idsConOferta = new Set(resultados.map(o => o.comercioId));
-    return comercios.filter(c => {
-      const texto = normalizar(`${c.nombre ?? ''} ${c.name ?? ''} ${c.rubro ?? ''} ${c.subRubro ?? ''}`);
-      return palabras.some(w => texto.includes(w)) || idsConOferta.has(c.id);
-    });
-  }, [comercios, searchQuery, resultados]);
 
   const cantidadVigentes = useMemo(() => resultados.filter(esVigente).length, [resultados]);
   const cantidadProximas = useMemo(() => resultados.filter(esProxima).length, [resultados]);
@@ -216,7 +203,6 @@ export default function BuscarOfertas() {
   };
 
   const mostrarTodas = () => {
-    setMostrandoTodas(false);
     setResultados(construirResultados(obtenerVigentes()));
     setIsLoading(false);
   };
@@ -227,58 +213,30 @@ export default function BuscarOfertas() {
       console.log('Buscando con IA:', searchQuery);
 
       const ofertasActivas = obtenerVigentes();
+      // Coincidencias directas: título, descripción, comercio y rubro.
+      const directas = ofertasActivas.filter(o => {
+        const c = comercios.find(x => x.id === o.comercioId);
+        return coincide(`${o.titulo} ${o.descripcion} ${o.comercioNombre} ${c?.rubro ?? ''} ${c?.subRubro ?? ''}`, searchQuery);
+      });
+      setResultados(construirResultados(directas));
 
-      if (ofertasActivas.length === 0) {
-        setMostrandoTodas(false);
-        setResultados([]);
-        setIsLoading(false);
-        return;
+      if (directas.length === 0 && ofertasActivas.length > 0) {
+        const prompt = `Búsqueda del usuario: "${searchQuery}"
+
+Ofertas disponibles:
+${ofertasActivas.map((o, i) => `${i + 1}. ${o.titulo} - ${o.descripcion} (Comercio: ${o.comercioNombre})`).join('\n')}
+
+Devolvé SOLO los números de las ofertas cuyo producto o servicio coincida con la búsqueda, separados por comas, o "ninguna". No incluyas ofertas de otra cosa.`;
+        const respuesta = await generateText(prompt);
+        const indices = respuesta.toLowerCase().includes('ninguna')
+          ? []
+          : respuesta.match(/\d+/g)?.map(n => parseInt(n, 10) - 1) ?? [];
+        setResultados(construirResultados(ofertasActivas.filter((_, i) => indices.includes(i))));
       }
-
-      const prompt = `Analiza la siguiente búsqueda del usuario: "${searchQuery}"
-
-Las ofertas disponibles son:
-${ofertasActivas.map((o, i) => `${i + 1}. ${o.titulo} - ${o.descripcion} (Comercio: ${o.comercioNombre}, Precio: $${o.precio})`).join('\n')}
-
-Devuelve SOLO los números de las ofertas que coincidan semánticamente con la búsqueda. 
-Por ejemplo, si busca "pan", incluye ofertas de panadería, facturas, medialunas, etc.
-Si busca "medicina", incluye ofertas de farmacias y medicamentos.
-Si busca "comida", incluye ofertas de restaurantes, pizzas, empanadas, etc.
-
-Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no hay coincidencias.`;
-
-      const respuesta = await generateText(prompt);
-      console.log('Respuesta IA:', respuesta);
-
-      let ofertasSeleccionadas: Oferta[] = [];
-      let sinCoincidenciasIA = false;
-
-      if (respuesta.toLowerCase().includes('ninguna')) {
-        sinCoincidenciasIA = true;
-      } else {
-        const indices = respuesta.match(/\d+/g)?.map(n => parseInt(n) - 1) || [];
-        ofertasSeleccionadas = indices
-          .filter(i => i >= 0 && i < ofertasActivas.length)
-          .map(i => ofertasActivas[i]);
-        if (ofertasSeleccionadas.length === 0) {
-          sinCoincidenciasIA = true;
-        }
-      }
-
-      // Si la IA no encuentra coincidencias, mostramos todas las ofertas
-      // vigentes para que el usuario igual pueda verlas.
-      if (sinCoincidenciasIA) {
-        setMostrandoTodas(true);
-        setResultados(construirResultados(ofertasActivas));
-      } else {
-        setMostrandoTodas(false);
-        setResultados(construirResultados(ofertasSeleccionadas));
-      }
-
-      setIsLoading(false);
     } catch (error) {
-      console.log('ℹ️ Búsqueda con IA no disponible, mostrando todas las ofertas:', error instanceof Error ? error.message : error);
-      mostrarTodas();
+      console.log('ℹ️ Búsqueda con IA no disponible:', error instanceof Error ? error.message : error);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -348,12 +306,6 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
           </TouchableOpacity>
         </View>
 
-        {mostrandoTodas && searchQuery ? (
-          <Text style={styles.sinCoincidenciasText}>
-            No encontramos coincidencias exactas para tu búsqueda. Te mostramos todas las ofertas (vigentes y próximas).
-          </Text>
-        ) : null}
-
         {showOrdenMenu && (
           <View style={styles.menu}>
             <TouchableOpacity 
@@ -407,36 +359,6 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
           </View>
         ) : (
           <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-            {comerciosCoincidentes.length > 0 && (
-              <View style={styles.comerciosSeccion}>
-                <Text style={styles.comerciosTitulo}>Comercios</Text>
-                {comerciosCoincidentes.map((c) => (
-                  <TouchableOpacity
-                    key={c.id}
-                    style={styles.comercioFila}
-                    onPress={() => verMasOfertas(c.id)}
-                    activeOpacity={0.8}
-                  >
-                    {c.fotoPerfil && !c.fotoPerfil.startsWith('file:') ? (
-                      <Image source={{ uri: c.fotoPerfil }} style={styles.comercioFoto} />
-                    ) : (
-                      <View style={[styles.comercioFoto, styles.comercioFotoVacia]}>
-                        <Store size={22} color="#1a2332" />
-                      </View>
-                    )}
-                    <View style={styles.comercioInfo}>
-                      <Text style={styles.comercioFilaNombre} numberOfLines={1}>{c.nombre || c.name}</Text>
-                      {(c.rubro || c.ubicacion?.ciudad) ? (
-                        <Text style={styles.comercioFilaSub} numberOfLines={1}>
-                          {[c.rubro, c.ubicacion?.ciudad].filter(Boolean).join(' · ')}
-                        </Text>
-                      ) : null}
-                    </View>
-                    <Text style={styles.comercioVer}>Ver</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
             {resultadosVisibles.length === 0 ? (
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>
@@ -525,6 +447,16 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
                           <Text style={styles.botonPrimarioText}>Cómo llegar</Text>
                         </TouchableOpacity>
                       </View>
+
+                      {urlWhatsApp(oferta.comercio?.telefono) ? (
+                        <TouchableOpacity
+                          style={styles.botonWhatsApp}
+                          onPress={() => Linking.openURL(urlWhatsApp(oferta.comercio?.telefono, `Hola, vi en Al Toke la oferta "${oferta.titulo}"`)!)}
+                        >
+                          <MessageCircle size={18} color="#fff" />
+                          <Text style={styles.botonPrimarioText}>WhatsApp del comercio</Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                   </View>
                 ))}
@@ -538,27 +470,7 @@ Responde SOLO con los números separados por comas (ej: 1,3,5) o "ninguna" si no
 }
 
 const styles = StyleSheet.create({
-  comerciosSeccion: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
-  comerciosTitulo: { fontSize: 16, fontWeight: '700', color: '#1a2332', marginBottom: 2 },
-  comercioFila: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    padding: 10,
-    gap: 12,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-  },
-  comercioFoto: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#e5e7eb' },
-  comercioFotoVacia: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#9dd9c1' },
-  comercioInfo: { flex: 1 },
-  comercioFilaNombre: { fontSize: 15, fontWeight: '700', color: '#1a2332' },
-  comercioFilaSub: { fontSize: 13, color: '#6b7280', marginTop: 2 },
-  comercioVer: { fontSize: 14, fontWeight: '700', color: '#1a2332' },
+  botonWhatsApp: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#25D366', borderRadius: 10, paddingVertical: 12, marginTop: 10 },
   container: {
     flex: 1,
     backgroundColor: '#f9fafb',
@@ -658,15 +570,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500' as const,
     color: '#6b7280',
-  },
-  sinCoincidenciasText: {
-    fontSize: 13,
-    color: '#92400e',
-    backgroundColor: '#fef3c7',
-    marginHorizontal: 16,
-    marginBottom: 12,
-    padding: 12,
-    borderRadius: 12,
   },
   menu: {
     backgroundColor: '#fff',

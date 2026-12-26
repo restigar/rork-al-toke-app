@@ -22,6 +22,8 @@ function RootLayoutNav() {
       <Stack.Screen name="registro-cliente" options={{ title: "Registro Cliente" }} />
       <Stack.Screen name="registro-comercio" options={{ title: "Registro Comercio" }} />
       <Stack.Screen name="cliente/perfil" options={{ headerShown: false }} />
+      <Stack.Screen name="cliente/ver-rifas" options={{ title: "Rifas" }} />
+      <Stack.Screen name="cliente/cargar-rifa" options={{ title: "Cargar Rifa" }} />
       <Stack.Screen name="cliente/ofertas-del-dia" options={{ title: "Ofertas del Día" }} />
       <Stack.Screen name="comercio/dashboard" options={{ headerShown: false }} />
       <Stack.Screen name="comercio/informacion" options={{ title: "Información" }} />
