@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Linking, Platform, RefreshControl } from 'react-native';
-import { MapPin, MessageCircle, Navigation, Grid3x3, Lock } from 'lucide-react-native';
+import { MapPin, MessageCircle, Navigation, Grid3x3, Ticket } from 'lucide-react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Location from 'expo-location';
 import { cargarRifas, rifasHabilitadas, fechaLegible, type Rifa } from '../../lib/rifas';
@@ -24,9 +24,7 @@ export default function VerRifas() {
   const cargar = useCallback(async () => {
     try {
       setError('');
-      const ok = await rifasHabilitadas();
-      setHabilitadas(ok);
-      if (!ok) { setRifas([]); return; }
+      setHabilitadas(await rifasHabilitadas());
       setRifas(await cargarRifas());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudieron cargar las rifas.');
@@ -97,14 +95,6 @@ export default function VerRifas() {
           <ActivityIndicator size="large" color="#9dd9c1" />
         ) : error ? (
           <Text style={styles.vacio}>{error}</Text>
-        ) : habilitadas === false ? (
-          <View style={styles.bloqueo}>
-            <Lock size={40} color="#6b7280" />
-            <Text style={styles.bloqueoTitulo}>Rifas: próximamente</Text>
-            <Text style={styles.bloqueoTexto}>
-              Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.
-            </Text>
-          </View>
         ) : visibles.length === 0 ? (
           <Text style={styles.vacio}>No hay rifas activas en {localidad === TODAS ? 'este momento' : localidad}.</Text>
         ) : (
@@ -143,7 +133,8 @@ export default function VerRifas() {
             );
           })
         )}
-        {!cargando && !error && habilitadas !== false && miCiudad === '' && <View style={styles.aviso}><MapPin size={14} color="#6b7280" /><Text style={styles.sub}>Activá la ubicación para ver primero tu localidad.</Text></View>}
+        {!cargando && !error && habilitadas === false && <View style={styles.aviso}><Ticket size={14} color="#b45309" /><Text style={styles.sub}>Próximamente: todavía no se pueden publicar rifas.</Text></View>}
+        {!cargando && !error && miCiudad === '' && <View style={styles.aviso}><MapPin size={14} color="#6b7280" /><Text style={styles.sub}>Activá la ubicación para ver primero tu localidad.</Text></View>}
       </ScrollView>
 
       {rifaAbierta ? (
@@ -163,9 +154,6 @@ const styles = StyleSheet.create({
   chipTexto: { color: '#1a2332', fontWeight: '600' },
   chipTextoActivo: { color: '#9dd9c1' },
   lista: { padding: 16, gap: 14 },
-  bloqueo: { alignItems: 'center', gap: 10, paddingHorizontal: 32, marginTop: 40 },
-  bloqueoTitulo: { fontSize: 17, fontWeight: '700' as const, color: '#1a2332' },
-  bloqueoTexto: { fontSize: 14, color: '#6b7280', textAlign: 'center' as const, lineHeight: 20 },
   vacio: { textAlign: 'center', color: '#6b7280', marginTop: 40, fontSize: 15 },
   card: { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' },
   foto: { width: '100%', height: 200 },

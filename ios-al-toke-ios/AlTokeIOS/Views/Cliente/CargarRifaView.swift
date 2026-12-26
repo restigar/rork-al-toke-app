@@ -32,6 +32,7 @@ struct CargarRifaView: View {
     @State private var aSortear: Rifa?
     @State private var aEliminar: Rifa?
     @State private var habilitadas: Bool?
+    @State private var avisoProximamente = false
 
     private var cantidadNumero: Int { min(1000, Int(cantidad) ?? 0) }
     private var sinCupo: Bool { misRifas.count >= Rifa.maxActivas }
@@ -42,19 +43,17 @@ struct CargarRifaView: View {
 
     var body: some View {
         ScrollView {
-            if habilitadas == false {
-                VStack(spacing: 10) {
-                    Image(systemName: "lock.fill").font(.system(size: 36)).foregroundStyle(.appSecondary)
-                    Text("Rifas: próximamente").font(.system(size: 17, weight: .bold)).foregroundStyle(.appText)
-                    Text("Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.")
-                        .font(.system(size: 14)).foregroundStyle(.appSecondary).multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 32).padding(.top, 40)
-            } else if habilitadas == nil {
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-            } else {
             VStack(alignment: .leading, spacing: 14) {
+                if habilitadas == false {
+                    HStack(spacing: 8) {
+                        Image(systemName: "ticket").font(.system(size: 14)).foregroundStyle(Color(hex: "#b45309"))
+                        Text("Rifas: próximamente. Ya podés ver el formulario, pero todavía no se pueden publicar.")
+                            .font(.system(size: 13)).foregroundStyle(Color(hex: "#92400e"))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10)
+                    .background(Color(hex: "#fffbeb"), in: .rect(cornerRadius: 10))
+                }
                 formulario
                 Text("Mis rifas activas (\(misRifas.count)/\(Rifa.maxActivas))")
                     .font(.system(size: 17, weight: .bold)).foregroundStyle(.appText).padding(.top, 10)
@@ -64,7 +63,6 @@ struct CargarRifaView: View {
                 ForEach(misRifas) { miRifa($0) }
             }
             .padding(16)
-            }
         }
         .background(Color.appBackground)
         .scrollDismissesKeyboard(.interactively)
@@ -81,6 +79,9 @@ struct CargarRifaView: View {
                               vendidos: $borrador, editable: true)
         }
         .alert("Tu rifa ya está publicada", isPresented: $publicada) { Button("OK") {} }
+        .alert("Rifas: próximamente", isPresented: $avisoProximamente) { Button("Entendido", role: .cancel) {} } message: {
+            Text("Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no se pueden publicar.")
+        }
         .alert("¿Ya se sorteó?", isPresented: Binding(get: { aSortear != nil }, set: { if !$0 { aSortear = nil } }), presenting: aSortear) { r in
             Button("Confirmar") { Task { await accion { try await SupabaseService.actualizarRifa(id: r.id, cambios: ["sorteada": true]) } } }
             Button("Cancelar", role: .cancel) {}
@@ -178,9 +179,7 @@ struct CargarRifaView: View {
     }
 
     private func cargarMias() async {
-        let ok = await SupabaseService.fetchRifasHabilitadas()
-        habilitadas = ok
-        guard ok else { misRifas = []; return }
+        habilitadas = await SupabaseService.fetchRifasHabilitadas()
         do {
             let todas = try await SupabaseService.fetchRifas()
             misRifas = todas.filter { $0.clienteId == appState.perfil?.id }
@@ -241,6 +240,9 @@ struct CargarRifaView: View {
 
     private func publicar() async {
         guard let perfil = appState.perfil, let uid = SupabaseService.usuarioActualId else { return }
+        let habilitado = await SupabaseService.fetchRifasHabilitadas()
+        habilitadas = habilitado
+        guard habilitado else { avisoProximamente = true; return }
         guard !titulo.isEmpty, !descripcion.isEmpty, !precio.isEmpty else {
             mensajeError = "Por favor completá todos los campos."; return
         }
@@ -253,11 +255,6 @@ struct CargarRifaView: View {
         guardando = true
         mensajeError = nil
         defer { guardando = false }
-        guard await SupabaseService.fetchRifasHabilitadas() else {
-            habilitadas = false
-            mensajeError = "Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles."
-            return
-        }
         do {
             await cargarMias()
             if sinCupo {

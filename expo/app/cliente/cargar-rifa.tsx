@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Ticket, Lock, Calendar, DollarSign, Hash, Grid3x3, FileText, ImageIcon, ArrowLeft, MapPin, Navigation, Phone } from 'lucide-react-native';
+import { Ticket, Calendar, DollarSign, Hash, Grid3x3, FileText, ImageIcon, ArrowLeft, MapPin, Navigation, Phone } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useAuth } from '../../context/AuthContext';
@@ -53,9 +53,7 @@ export default function CargarRifa() {
 
   const cargarMias = useCallback(async () => {
     try {
-      const ok = await rifasHabilitadas();
-      setHabilitadas(ok);
-      if (!ok) { setMisRifas([]); return; }
+      setHabilitadas(await rifasHabilitadas());
       const todas = await cargarRifas();
       setMisRifas(todas.filter((r) => r.clienteId === user?.id));
     } catch (e) {
@@ -102,8 +100,9 @@ export default function CargarRifa() {
   };
 
   const handlePublicar = async () => {
-    if (!habilitadas) {
-      Alert.alert('Rifas bloqueadas', 'Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.');
+    if (!(habilitadas ?? await rifasHabilitadas())) {
+      setHabilitadas(false);
+      Alert.alert('Rifas: próximamente', 'Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no se pueden publicar.');
       return;
     }
     if (!titulo || !descripcion || !precio) {
@@ -263,18 +262,12 @@ export default function CargarRifa() {
           </View>
         </View>
 
-        {habilitadas === false ? (
-          <View style={styles.bloqueo}>
-            <Lock size={40} color="#6b7280" />
-            <Text style={styles.bloqueoTitulo}>Rifas: próximamente</Text>
-            <Text style={styles.bloqueoTexto}>
-              Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.
-            </Text>
+        {habilitadas === false && (
+          <View style={styles.avisoProximamente}>
+            <Ticket size={16} color="#b45309" />
+            <Text style={styles.avisoProximamenteTexto}>Rifas: próximamente. Ya podés ver el formulario, pero todavía no se pueden publicar.</Text>
           </View>
-        ) : habilitadas === null ? (
-          <ActivityIndicator size="large" color="#9dd9c1" style={{ marginTop: 40 }} />
-        ) : (
-        <>
+        )}
         <View style={styles.form}>
           <View style={styles.note}>
             <Text style={styles.noteText}>
@@ -522,8 +515,6 @@ export default function CargarRifa() {
             </TouchableOpacity>
           </View>
         ))}
-        </>
-        )}
       </View>
       {grilla ? (
         <GrillaNumeros
@@ -647,9 +638,8 @@ const styles = StyleSheet.create({
     padding: 40,
     backgroundColor: '#f9fafb',
   },
-  bloqueo: { alignItems: 'center', gap: 10, paddingHorizontal: 32, paddingVertical: 50 },
-  bloqueoTitulo: { fontSize: 17, fontWeight: '700' as const, color: '#1a2332' },
-  bloqueoTexto: { fontSize: 14, color: '#6b7280', textAlign: 'center' as const, lineHeight: 20 },
+  avisoProximamente: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 8, marginHorizontal: 16, marginTop: 12, marginBottom: 4, padding: 10, borderRadius: 10, backgroundColor: '#fffbeb' },
+  avisoProximamenteTexto: { flex: 1, fontSize: 13, color: '#92400e', lineHeight: 18 },
   imagePlaceholderText: {
     marginTop: 12,
     fontSize: 16,

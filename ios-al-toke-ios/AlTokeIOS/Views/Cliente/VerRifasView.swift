@@ -42,16 +42,18 @@ struct VerRifasView: View {
             }
             ScrollView {
                 LazyVStack(spacing: 14) {
-                    if cargando || habilitadas == nil {
-                        ProgressView().padding(.top, 30)
-                    } else if habilitadas == false {
-                        VStack(spacing: 10) {
-                            Image(systemName: "lock.fill").font(.system(size: 36)).foregroundStyle(.appSecondary)
-                            Text("Rifas: próximamente").font(.system(size: 17, weight: .bold)).foregroundStyle(.appText)
-                            Text("Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.")
-                                .font(.system(size: 14)).foregroundStyle(.appSecondary).multilineTextAlignment(.center)
+                    if habilitadas == false {
+                        HStack(spacing: 8) {
+                            Image(systemName: "ticket").font(.system(size: 14)).foregroundStyle(Color(hex: "#b45309"))
+                            Text("Próximamente: todavía no se pueden publicar rifas.")
+                                .font(.system(size: 13)).foregroundStyle(Color(hex: "#92400e"))
+                            Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 32).padding(.top, 40)
+                        .padding(10)
+                        .background(Color(hex: "#fffbeb"), in: .rect(cornerRadius: 10))
+                    }
+                    if cargando {
+                        ProgressView().padding(.top, 30)
                     } else if let mensajeError {
                         aviso(mensajeError)
                     } else if visibles.isEmpty {
@@ -83,9 +85,7 @@ struct VerRifasView: View {
     }
 
     private func cargar() async {
-        let ok = await SupabaseService.fetchRifasHabilitadas()
-        habilitadas = ok
-        guard ok else { rifas = []; cargando = false; return }
+        habilitadas = await SupabaseService.fetchRifasHabilitadas()
         do {
             rifas = try await SupabaseService.fetchRifas()
             mensajeError = nil

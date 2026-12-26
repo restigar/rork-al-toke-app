@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   StyleSheet,
   View,
@@ -18,9 +18,8 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
-import { rifasHabilitadas } from '../../lib/rifas';
-import { Search, Calendar, LogOut, Settings, Tag, Mic, Trash2, ChevronLeft, User, MessageCircle, Mail, Map, Play, Ticket, Lock } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
+import { Search, Calendar, LogOut, Settings, Tag, Mic, Trash2, ChevronLeft, User, MessageCircle, Mail, Map, Play, Ticket } from 'lucide-react-native';
 import {
   useAudioRecorder,
   RecordingPresets,
@@ -156,15 +155,6 @@ export default function ClientePerfil() {
   const [duracionMs, setDuracionMs] = useState<number>(0);
   const [vaACancelar, setVaACancelar] = useState<boolean>(false);
   const [avisoMic, setAvisoMic] = useState<string>('');
-  const [rifasActivas, setRifasActivas] = useState<boolean>(false);
-
-  useFocusEffect(
-    useCallback(() => {
-      let vigente = true;
-      rifasHabilitadas().then((ok) => { if (vigente) setRifasActivas(ok); });
-      return () => { vigente = false; };
-    }, [])
-  );
 
 
   // Refs: el gesto de mantener presionado corre fuera del ciclo de render.
@@ -250,14 +240,6 @@ export default function ClientePerfil() {
     } else {
       router.push({ pathname: '/cliente/buscar-ofertas' as any, params: { q: oferta.titulo } });
     }
-  };
-
-  const abrirRifas = (ruta: string) => {
-    if (!rifasActivas) {
-      Alert.alert('Rifas: próximamente', 'Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.');
-      return;
-    }
-    router.push(ruta as any);
   };
 
   const handleSearch = () => {
@@ -792,24 +774,22 @@ export default function ClientePerfil() {
             </View>
             <View style={styles.rifasRow}>
               <TouchableOpacity
-                style={[styles.rifaTile, !rifasActivas && styles.rifaTileBloqueado]}
-                onPress={() => abrirRifas('/cliente/ver-rifas')}
+                style={styles.rifaTile}
+                onPress={() => router.push('/cliente/ver-rifas' as any)}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !rifasActivas }}
-                accessibilityLabel={rifasActivas ? 'Ver Rifas' : 'Ver Rifas, bloqueado hasta tener las autorizaciones legales'}
+                accessibilityLabel="Ver Rifas"
               >
-                {rifasActivas ? <Ticket size={16} color="#d97706" /> : <Lock size={13} color="#6b7280" />}
-                <Text style={[styles.rifaTitle, !rifasActivas && styles.rifaTitleBloqueado]}>Ver Rifas</Text>
+                <Ticket size={16} color="#d97706" />
+                <Text style={styles.rifaTitle}>Ver Rifas</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.rifaTile, !rifasActivas && styles.rifaTileBloqueado]}
-                onPress={() => abrirRifas('/cliente/cargar-rifa')}
+                style={styles.rifaTile}
+                onPress={() => router.push('/cliente/cargar-rifa' as any)}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: !rifasActivas }}
-                accessibilityLabel={rifasActivas ? 'Cargar Rifa' : 'Cargar Rifa, bloqueado hasta tener las autorizaciones legales'}
+                accessibilityLabel="Cargar Rifa"
               >
-                {rifasActivas ? <Ticket size={16} color="#db2777" /> : <Lock size={13} color="#6b7280" />}
-                <Text style={[styles.rifaTitle, !rifasActivas && styles.rifaTitleBloqueado]}>Cargar Rifa</Text>
+                <Ticket size={16} color="#db2777" />
+                <Text style={styles.rifaTitle}>Cargar Rifa</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1067,9 +1047,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 8,
   },
-  rifaTileBloqueado: { backgroundColor: '#eef0f3', opacity: 0.8 },
   rifaTitle: { fontSize: 12, fontWeight: '600' as const, color: '#1a2332' },
-  rifaTitleBloqueado: { color: '#6b7280' },
   marquesinaSeccion: { paddingHorizontal: 20, paddingBottom: 24 },
   marquesinaTitulo: { fontSize: 16, fontWeight: '700' as const, color: '#1a2332', marginBottom: 12 },
   marquesinaVacio: { fontSize: 13, color: '#6b7280', lineHeight: 19 },

@@ -29,8 +29,6 @@ struct ClienteHomeView: View {
     @State private var modo: ModoBusqueda = .ofertas
     @State private var showCargarOferta = false
     @State private var showCargarRifa = false
-    @State private var rifasHabilitadas = false
-    @State private var avisoRifas = false
     @State private var verRifas = false
     @State private var comercios: [UserProfile] = []
     @State private var ofertas: [Oferta] = []
@@ -237,11 +235,6 @@ struct ClienteHomeView: View {
             }
             .searchable(text: $searchText, prompt: modo == .ofertas ? "Buscar ofertas..." : "Buscar comercios o productos...")
             .navigationDestination(isPresented: $verRifas) { VerRifasView() }
-            .alert("Rifas: próximamente", isPresented: $avisoRifas) {
-                Button("Entendido", role: .cancel) {}
-            } message: {
-                Text("Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.")
-            }
             .sheet(isPresented: $showCargarOferta) { NavigationStack { CargarOfertaDiaView() } }
             .sheet(isPresented: $showCargarRifa) { NavigationStack { CargarRifaView() } }
             .task { await cargarComercios() }
@@ -256,27 +249,25 @@ struct ClienteHomeView: View {
                 accion("Cargar Oferta del Día", "tag", Color(hex: "#2563eb")) { showCargarOferta = true }
             }
             HStack(spacing: 8) {
-                botonRifa("Ver Rifas", activo: rifasHabilitadas) { verRifas = true }
-                botonRifa("Cargar Rifa", activo: rifasHabilitadas) { showCargarRifa = true }
+                botonRifa("Ver Rifas") { verRifas = true }
+                botonRifa("Cargar Rifa") { showCargarRifa = true }
             }
         }
     }
 
-    /// Botón chico de rifas; si no está habilitado, queda bloqueado con candado.
-    private func botonRifa(_ titulo: String, activo: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            if activo { action() } else { avisoRifas = true }
-        } label: {
+    /// Botón chico de rifas, más bajo que las acciones principales.
+    private func botonRifa(_ titulo: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: activo ? "ticket" : "lock.fill").font(.system(size: 13))
+                Image(systemName: "ticket").font(.system(size: 13))
                 Text(titulo).font(.system(size: 12, weight: .semibold))
             }
             .frame(maxWidth: .infinity, minHeight: 38)
-            .background(activo ? Color(hex: "#fff7ed") : Color(hex: "#eef0f3").opacity(0.8), in: .rect(cornerRadius: 12))
-            .foregroundStyle(activo ? Color.brand : Color.appSecondary)
+            .background(Color(hex: "#fff7ed"), in: .rect(cornerRadius: 12))
+            .foregroundStyle(Color.brand)
         }
         .buttonStyle(.borderless)
-        .accessibilityLabel(activo ? titulo : "\(titulo), bloqueado hasta tener las autorizaciones legales")
+        .accessibilityLabel(titulo)
     }
 
     private func accion(_ titulo: String, _ icono: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
@@ -347,7 +338,6 @@ struct ClienteHomeView: View {
         do {
             comercios = try await SupabaseService.fetchComercios()
             ofertas = (try? await SupabaseService.fetchOfertasVigentes()) ?? []
-            rifasHabilitadas = await SupabaseService.fetchRifasHabilitadas()
         } catch {
             mensajeError = SupabaseService.mensajeAmigable(error)
         }
