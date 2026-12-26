@@ -38,7 +38,14 @@ language plpgsql security definer set search_path = public as $$
 declare
   hoy date := (now() at time zone 'America/Argentina/Buenos_Aires')::date;
   activas integer;
+  habilitadas boolean;
 begin
+  -- Interruptor: hasta tener las autorizaciones legales, no se aceptan rifas.
+  select coalesce((valor->>'habilitadas')::boolean, false) into habilitadas
+    from public.app_config where clave = 'rifas';
+  if habilitadas is not true then
+    raise exception 'Las rifas todavía no están habilitadas.';
+  end if;
   if tg_op = 'INSERT' or new.fecha_sorteo is distinct from old.fecha_sorteo then
     if new.fecha_sorteo < hoy or new.fecha_sorteo > hoy + 30 then
       raise exception 'La fecha de sorteo debe estar entre hoy y los próximos 30 días.';
@@ -61,3 +68,8 @@ end $$;
 drop trigger if exists trg_validar_rifa on public.rifas;
 create trigger trg_validar_rifa before insert or update on public.rifas
   for each row execute function public.validar_rifa();
+
+-- Interruptor de rifas (por defecto bloqueadas). Para habilitarlas en el futuro,
+-- cuando estén las autorizaciones: update public.app_config set valor = '{"habilitadas": true}' where clave = 'rifas';
+insert into public.app_config (clave, valor) values ('rifas', '{"habilitadas": false}'::jsonb)
+  on conflict (clave) do nothing;

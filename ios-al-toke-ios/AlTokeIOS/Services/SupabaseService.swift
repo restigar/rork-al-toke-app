@@ -292,6 +292,14 @@ enum SupabaseService {
         return ServiceError(message: mensaje)
     }
 
+    /// Interruptor general: las rifas quedan bloqueadas hasta tener las autorizaciones legales.
+    static func fetchRifasHabilitadas() async -> Bool {
+        guard let (data, status) = try? await request(path: "/rest/v1/app_config?clave=eq.rifas&select=valor"),
+              status == 200, let fila = (json(data) as? [[String: Any]])?.first,
+              let valor = fila["valor"] as? [String: Any] else { return false }
+        return valor["habilitadas"] as? Bool == true
+    }
+
     /// Rifas activas: sin sortear y con fecha de sorteo desde hoy.
     static func fetchRifas() async throws -> [Rifa] {
         let (data, status) = try await request(path: "/rest/v1/rifas?sorteada=eq.false&fecha_sorteo=gte.\(Rifa.fechaISO(Date()))&select=*&order=fecha_sorteo.asc&limit=500")

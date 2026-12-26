@@ -12,6 +12,7 @@ struct VerRifasView: View {
     @State private var miCiudad = ""
     @State private var eligio = false
     @State private var abierta: Rifa?
+    @State private var habilitadas: Bool?
 
     private var localidades: [String] {
         var vistas = Set<String>()
@@ -41,8 +42,16 @@ struct VerRifasView: View {
             }
             ScrollView {
                 LazyVStack(spacing: 14) {
-                    if cargando {
+                    if cargando || habilitadas == nil {
                         ProgressView().padding(.top, 30)
+                    } else if habilitadas == false {
+                        VStack(spacing: 10) {
+                            Image(systemName: "lock.fill").font(.system(size: 36)).foregroundStyle(.appSecondary)
+                            Text("Rifas: próximamente").font(.system(size: 17, weight: .bold)).foregroundStyle(.appText)
+                            Text("Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.")
+                                .font(.system(size: 14)).foregroundStyle(.appSecondary).multilineTextAlignment(.center)
+                        }
+                        .padding(.horizontal, 32).padding(.top, 40)
                     } else if let mensajeError {
                         aviso(mensajeError)
                     } else if visibles.isEmpty {
@@ -74,6 +83,9 @@ struct VerRifasView: View {
     }
 
     private func cargar() async {
+        let ok = await SupabaseService.fetchRifasHabilitadas()
+        habilitadas = ok
+        guard ok else { rifas = []; cargando = false; return }
         do {
             rifas = try await SupabaseService.fetchRifas()
             mensajeError = nil

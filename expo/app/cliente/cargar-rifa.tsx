@@ -13,11 +13,11 @@ import {
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Ticket, Calendar, DollarSign, Hash, Grid3x3, FileText, ImageIcon, ArrowLeft, MapPin, Navigation, Phone } from 'lucide-react-native';
+import { Ticket, Lock, Calendar, DollarSign, Hash, Grid3x3, FileText, ImageIcon, ArrowLeft, MapPin, Navigation, Phone } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { useAuth } from '../../context/AuthContext';
-import { cargarRifas, publicarRifa, actualizarRifa, eliminarRifa, fechaISO, fechaLegible, MAX_RIFAS_ACTIVAS, MAX_DIAS_SORTEO, type Rifa } from '../../lib/rifas';
+import { cargarRifas, rifasHabilitadas, publicarRifa, actualizarRifa, eliminarRifa, fechaISO, fechaLegible, MAX_RIFAS_ACTIVAS, MAX_DIAS_SORTEO, type Rifa } from '../../lib/rifas';
 import GrillaNumeros from '../../components/GrillaNumeros';
 import { moderateImageContent } from '../../lib/content-moderation';
 import OfertaMedia from '../../components/OfertaMedia';
@@ -38,6 +38,7 @@ export default function CargarRifa() {
   const [ubicacion, setUbicacion] = useState<{ latitud: number; longitud: number; ciudad: string } | null>(null);
   const [loadingLocation, setLoadingLocation] = useState<boolean>(false);
   const [isModeratingImage, setIsModeratingImage] = useState<boolean>(false);
+  const [habilitadas, setHabilitadas] = useState<boolean | null>(null);
 
   const [cantidad, setCantidad] = useState<string>('100');
   const [vendidos, setVendidos] = useState<number[]>([]);
@@ -52,6 +53,9 @@ export default function CargarRifa() {
 
   const cargarMias = useCallback(async () => {
     try {
+      const ok = await rifasHabilitadas();
+      setHabilitadas(ok);
+      if (!ok) { setMisRifas([]); return; }
       const todas = await cargarRifas();
       setMisRifas(todas.filter((r) => r.clienteId === user?.id));
     } catch (e) {
@@ -98,6 +102,10 @@ export default function CargarRifa() {
   };
 
   const handlePublicar = async () => {
+    if (!habilitadas) {
+      Alert.alert('Rifas bloqueadas', 'Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.');
+      return;
+    }
     if (!titulo || !descripcion || !precio) {
       Alert.alert('Error', 'Por favor complete todos los campos');
       return;
@@ -255,6 +263,18 @@ export default function CargarRifa() {
           </View>
         </View>
 
+        {habilitadas === false ? (
+          <View style={styles.bloqueo}>
+            <Lock size={40} color="#6b7280" />
+            <Text style={styles.bloqueoTitulo}>Rifas: próximamente</Text>
+            <Text style={styles.bloqueoTexto}>
+              Estamos gestionando las autorizaciones legales para habilitar las rifas. Por ahora no están disponibles.
+            </Text>
+          </View>
+        ) : habilitadas === null ? (
+          <ActivityIndicator size="large" color="#9dd9c1" style={{ marginTop: 40 }} />
+        ) : (
+        <>
         <View style={styles.form}>
           <View style={styles.note}>
             <Text style={styles.noteText}>
@@ -502,6 +522,8 @@ export default function CargarRifa() {
             </TouchableOpacity>
           </View>
         ))}
+        </>
+        )}
       </View>
       {grilla ? (
         <GrillaNumeros
@@ -625,6 +647,9 @@ const styles = StyleSheet.create({
     padding: 40,
     backgroundColor: '#f9fafb',
   },
+  bloqueo: { alignItems: 'center', gap: 10, paddingHorizontal: 32, paddingVertical: 50 },
+  bloqueoTitulo: { fontSize: 17, fontWeight: '700' as const, color: '#1a2332' },
+  bloqueoTexto: { fontSize: 14, color: '#6b7280', textAlign: 'center' as const, lineHeight: 20 },
   imagePlaceholderText: {
     marginTop: 12,
     fontSize: 16,

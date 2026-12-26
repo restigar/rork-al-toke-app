@@ -96,3 +96,14 @@ export async function eliminarRifa(id: string): Promise<void> {
   const { error } = await supabase.from('rifas').delete().eq('id', id);
   if (error) throw errorLegible(error.message);
 }
+
+/** Interruptor general: las rifas quedan bloqueadas hasta tener las autorizaciones legales. */
+export async function rifasHabilitadas(): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.from('app_config').select('valor').eq('clave', 'rifas').maybeSingle();
+    if (error) return false;
+    return (data?.valor as { habilitadas?: boolean } | null)?.habilitadas === true;
+  } catch {
+    return false;
+  }
+}
