@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useBusiness } from '../context/BusinessContext';
 import type { Cliente } from '../types';
 import { signUp, signInWithGoogle, signInWithApple } from '../lib/supabase-auth';
+import ConfirmarCorreo from '../components/ConfirmarCorreo';
 import { getPerfil, completarPerfilCliente } from '../lib/supabase-db';
 
 export default function RegistroCliente() {
@@ -140,6 +141,42 @@ export default function RegistroCliente() {
 
   const handleAppleSignIn = async () => registrarConOAuth('apple');
 
+  const [emailPendiente, setEmailPendiente] = useState<string | null>(null);
+
+  /** Carga el perfil recién creado e inicia la sesión en la app. */
+  const finalizarRegistro = async (uid: string) => {
+    const name = `${firstName} ${lastName}`;
+    // El perfil ya existe en Supabase con su número de cliente;
+    // si no se pudo leer (ej: falta confirmar email), usamos el local.
+    const { data: perfilCreado } = await conTimeout(getPerfil(uid));
+    const numeroCliente =
+      perfilCreado && perfilCreado.type === 'cliente' && perfilCreado.numeroCliente
+        ? perfilCreado.numeroCliente
+        : `${await getNextClienteNumber()}`;
+    
+    const newCliente: Cliente = {
+      id: uid,
+      name,
+      email,
+      type: 'cliente',
+      numeroCliente,
+      ...(perfilCreado?.fotoPerfil ? { fotoPerfil: perfilCreado.fotoPerfil } : {}),
+    };
+
+    console.log('✅ Registro completado en Supabase. Iniciando login...');
+    
+    try {
+      await conTimeout(login(newCliente, { email, password, type: 'cliente' }));
+      console.log('✅ Login completado exitosamente');
+      setIsRegistering(false);
+      setRegistroExitoso(true);
+    } catch (loginError: any) {
+      console.error('❌ Error en login:', loginError);
+      setIsRegistering(false);
+      setMensajeError('Registro exitoso pero hubo un problema al iniciar sesión. Por favor, inicia sesión manualmente.');
+    }
+  };
+
   const handleRegister = async () => {
     if (!firstName || !lastName || !email || !password || !confirmPassword) {
       setMensajeError('Por favor complete todos los campos');
@@ -170,7 +207,7 @@ export default function RegistroCliente() {
       
       // El metadata viaja a Supabase y el trigger `crear_perfil_usuario`
       // crea la fila en la tabla `clientes` con número CL00001 automático.
-      const { user: usuarioAuth, error: authError } = await conTimeout(
+      const { user: usuarioAuth, error: authError, requiereConfirmacion } = await conTimeout(
         signUp(email, password, name, {
           type: 'cliente',
           nombre: firstName,
@@ -185,35 +222,13 @@ export default function RegistroCliente() {
         return;
       }
 
-      // El perfil ya existe en Supabase con su número de cliente;
-      // si no se pudo leer (ej: falta confirmar email), usamos el local.
-      const { data: perfilCreado } = await conTimeout(getPerfil(usuarioAuth.uid));
-      const numeroCliente =
-        perfilCreado && perfilCreado.type === 'cliente' && perfilCreado.numeroCliente
-          ? perfilCreado.numeroCliente
-          : `${await getNextClienteNumber()}`;
-      
-      const newCliente: Cliente = {
-        id: usuarioAuth.uid,
-        name,
-        email,
-        type: 'cliente',
-        numeroCliente,
-        ...(perfilCreado?.fotoPerfil ? { fotoPerfil: perfilCreado.fotoPerfil } : {}),
-      };
-
-      console.log('✅ Registro completado en Supabase. Iniciando login...');
-      
-      try {
-        await conTimeout(login(newCliente, { email, password, type: 'cliente' }));
-        console.log('✅ Login completado exitosamente');
+      if (requiereConfirmacion) {
         setIsRegistering(false);
-        setRegistroExitoso(true);
-      } catch (loginError: any) {
-        console.error('❌ Error en login:', loginError);
-        setIsRegistering(false);
-        setMensajeError('Registro exitoso pero hubo un problema al iniciar sesión. Por favor, inicia sesión manualmente.');
+        setEmailPendiente(email.trim());
+        return;
       }
+
+      await finalizarRegistro(usuarioAuth.uid);
     } catch (error: any) {
       setIsRegistering(false);
       setMensajeError(
@@ -391,6 +406,14 @@ export default function RegistroCliente() {
           </>
         )}
       </View>
+      <ConfirmarCorreo
+        email={emailPendiente}
+        onCancelar={() => setEmailPendiente(null)}
+        onConfirmado={async (usuario) => {
+          await finalizarRegistro(usuario.uid);
+          setEmailPendiente(null);
+        }}
+      />
     </ScrollView>
   );
 }

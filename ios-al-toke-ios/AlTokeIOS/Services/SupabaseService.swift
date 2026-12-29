@@ -8,6 +8,7 @@ enum SupabaseService {
 
     struct ServiceError: LocalizedError {
         let message: String
+        var codigo = ""
         var errorDescription: String? { message }
     }
 
@@ -100,17 +101,18 @@ enum SupabaseService {
         let codigo = (d?["error_code"] as? String) ?? (d?["code"] as? String) ?? ""
         let texto = (d?["msg"] as? String) ?? (d?["message"] as? String)
             ?? (d?["error_description"] as? String) ?? (d?["error"] as? String) ?? "Error \(status)"
-        return ServiceError(message: traducir(codigo: codigo, texto: texto))
+        return ServiceError(message: traducir(codigo: codigo, texto: texto), codigo: codigo)
     }
 
     private static func traducir(codigo: String, texto: String) -> String {
         switch codigo {
         case "invalid_credentials": return "Email o contraseña incorrectos."
         case "user_already_exists", "email_exists": return "Ese email ya está registrado. Iniciá sesión o usá otro email."
-        case "email_not_confirmed": return "Tu email aún no fue confirmado. Revisá tu casilla (y spam)."
+        case "email_not_confirmed": return "Tu email aún no fue confirmado. Ingresá el código que te enviamos por email."
         case "weak_password": return "La contraseña es muy débil. Usá al menos 6 caracteres."
         case "over_request_rate_limit", "over_email_send_rate_limit": return "Demasiados intentos. Esperá unos minutos y probá de nuevo."
         case "email_address_invalid": return "El formato del email no es válido."
+        case "otp_expired": return "El código es incorrecto o ya venció. Revisalo o pedí uno nuevo."
         case "user_banned": return "Esta cuenta fue deshabilitada. Contactá a soporte."
         case "user_not_found": return "No existe una cuenta con ese email."
         default: break
@@ -154,17 +156,52 @@ enum SupabaseService {
     }
 
     /// Registra un usuario; el trigger `crear_perfil_usuario` crea la fila en clientes/comercios.
-    static func signUp(email: String, password: String, metadata: [String: Any]) async throws -> String {
+    static func signUp(email: String, password: String, metadata: [String: Any]) async throws -> String? {
         let body = try JSONSerialization.data(withJSONObject: [
             "email": email, "password": password, "data": metadata,
         ])
         let (data, status) = try await request(path: "/auth/v1/signup", method: "POST", body: body, autenticado: false)
         guard (200..<300).contains(status) else { throw errorDe(data, status) }
-        // Con autoconfirm la respuesta trae sesión; si no, iniciamos sesión.
-        if (json(data) as? [String: Any])?["access_token"] != nil {
+        let respuesta = json(data) as? [String: Any]
+        if respuesta?["access_token"] != nil {
             return try procesarSesion(data)
         }
-        return try await signIn(email: email, password: password)
+        // Con confirmación activa, un email repetido vuelve sin error y sin identidades.
+        if let identidades = respuesta?["identities"] as? [Any], identidades.isEmpty {
+            throw ServiceError(message: traducir(codigo: "email_exists", texto: ""), codigo: "email_exists")
+        }
+        // nil: falta confirmar el correo con el código.
+        return nil
+    }
+
+    /// Confirma el correo con el código recibido; deja la sesión iniciada.
+    static func confirmarCodigo(email: String, codigo: String) async throws -> String {
+        let body = try JSONSerialization.data(withJSONObject: ["type": "email", "email": email, "token": codigo])
+        let (data, status) = try await request(path: "/auth/v1/verify", method: "POST", body: body, autenticado: false)
+        guard status == 200 else { throw errorDe(data, status) }
+        return try procesarSesion(data)
+    }
+
+    static func reenviarCodigo(email: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["type": "signup", "email": email])
+        let (data, status) = try await request(path: "/auth/v1/resend", method: "POST", body: body, autenticado: false)
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
+    /// Guarda los datos del comercio que no se pueden enviar hasta confirmar el correo.
+    static func guardarPendiente(_ perfil: UserProfile, email: String) {
+        guard perfil.esComercio,
+              let data = try? JSONSerialization.data(withJSONObject: perfil.comercioRow) else { return }
+        UserDefaults.standard.set(data, forKey: "pendiente_" + email.lowercased())
+    }
+
+    static func aplicarPendiente(email: String, userId: String) async {
+        let clave = "pendiente_" + email.lowercased()
+        guard let data = UserDefaults.standard.data(forKey: clave),
+              let (_, status) = try? await request(path: "/rest/v1/comercios?id=eq.\(userId)", method: "PATCH",
+                                                   body: data, extra: ["Prefer": "return=minimal"]),
+              (200..<300).contains(status) else { return }
+        UserDefaults.standard.removeObject(forKey: clave)
     }
 
     static func signIn(email: String, password: String) async throws -> String {

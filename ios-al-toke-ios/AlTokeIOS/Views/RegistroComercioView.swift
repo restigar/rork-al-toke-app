@@ -19,6 +19,7 @@ struct RegistroComercioView: View {
     @State private var isLoading = false
     @State private var mensajeError: String?
     @State private var registroExitoso = false
+    @State private var confirmando = false
 
     private var categoriasDisponibles: [String] { Rubros.categorias(tipo: tipo) }
     private var subRubrosDisponibles: [String] { Rubros.subRubros(tipo: tipo, rubro: rubro) }
@@ -104,6 +105,9 @@ struct RegistroComercioView: View {
             .padding(16)
         }
         .background(Color.appBackground)
+        .sheet(isPresented: $confirmando) {
+            ConfirmarCorreoView(email: email)
+        }
         .navigationTitle("Registro Comercio")
         .navigationBarTitleDisplayMode(.inline)
         .tint(.brand)
@@ -148,7 +152,7 @@ struct RegistroComercioView: View {
         isLoading = true
         mensajeError = nil
         do {
-            try await appState.registrar(role: .comercio, email: email, password: password,
+            let activa = try await appState.registrar(role: .comercio, email: email, password: password,
                                           metadata: ["nombre": nombreComercio.trimmingCharacters(in: .whitespaces), "nombre_completo": nombreComercio.trimmingCharacters(in: .whitespaces), "telefono": telefono]) { uid, numero in
                 UserProfile(
                     id: uid,
@@ -166,7 +170,11 @@ struct RegistroComercioView: View {
                 )
             }
             isLoading = false
-            registroExitoso = true
+            if activa {
+                registroExitoso = true
+            } else {
+                confirmando = true
+            }
         } catch {
             isLoading = false
             mensajeError = SupabaseService.mensajeAmigable(error)

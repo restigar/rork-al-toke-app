@@ -20,6 +20,7 @@ import LocationPermissionModal from '../components/LocationPermissionModal';
 import { trpc } from '@/lib/trpc';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { signIn, signInWithGoogle, signInWithApple } from '../lib/supabase-auth';
+import ConfirmarCorreo from '../components/ConfirmarCorreo';
 import { getPerfil } from '../lib/supabase-db';
 import type { Cliente, Comercio } from '../types';
 import { useTranslation } from 'react-i18next';
@@ -138,6 +139,16 @@ export default function LandingPage() {
     }
   };
 
+  const [emailPendiente, setEmailPendiente] = useState<string | null>(null);
+
+  const entrarTrasConfirmar = async (uid: string) => {
+    const { data: userData } = await getPerfil(uid);
+    if (!userData) throw new Error('perfil-no-encontrado');
+    await login(userData as Cliente | Comercio, { email: email.trim(), password, type: userData.type });
+    setEmailPendiente(null);
+    router.replace((userData.type === 'comercio' ? '/comercio/dashboard' : '/cliente/perfil') as Href);
+  };
+
   const handleLogin = async () => {
     if (!email || !password) {
       Alert.alert(t('error'), t('emailPassword'));
@@ -159,7 +170,14 @@ export default function LandingPage() {
     }
 
     try {
-      const { user: usuarioAuth, error: authError } = await signIn(email, password);
+      const { user: usuarioAuth, error: authError, sinConfirmar } = await signIn(email, password);
+
+      if (sinConfirmar) {
+        setShowLoginModal(false);
+        // Se espera a que cierre el modal de login antes de abrir el otro (iOS).
+        setTimeout(() => setEmailPendiente(email.trim()), 400);
+        return;
+      }
       
       if (authError || !usuarioAuth) {
         Alert.alert(t('error'), authError || t('userNotFound'));
@@ -241,6 +259,13 @@ export default function LandingPage() {
 
   return (
     <View style={styles.background}>
+      <ConfirmarCorreo
+        email={emailPendiente}
+        reenviarAlAbrir
+        onCancelar={() => setEmailPendiente(null)}
+        onConfirmado={(usuario) => entrarTrasConfirmar(usuario.uid)}
+      />
+
       <LocationPermissionModal
         visible={showLocationPrompt}
         onAllow={requestLocationPermission}

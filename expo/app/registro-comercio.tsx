@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useBusiness } from '../context/BusinessContext';
 import type { Comercio } from '../types';
 import { signUp, signInWithGoogle, signInWithApple } from '../lib/supabase-auth';
+import ConfirmarCorreo from '../components/ConfirmarCorreo';
 import { getPerfil, crearPerfilComercio } from '../lib/supabase-db';
 
 export default function RegistroComercio() {
@@ -145,6 +146,44 @@ export default function RegistroComercio() {
 
   const handleAppleSignIn = async () => registrarConOAuth('apple');
 
+  const [emailPendiente, setEmailPendiente] = useState<string | null>(null);
+
+  /** Carga el perfil recién creado e inicia la sesión en la app. */
+  const finalizarRegistro = async (uid: string) => {
+    // El perfil ya existe en Supabase con su número de comercio;
+    // si no se pudo leer (ej: falta confirmar email), usamos el local.
+    const { data: perfilCreado } = await conTimeout(getPerfil(uid));
+    const numeroComercio =
+      perfilCreado && perfilCreado.type === 'comercio' && perfilCreado.numeroComercio
+        ? perfilCreado.numeroComercio
+        : `${await getNextComercioNumber()}`;
+    
+    const newComercio: Comercio = {
+      id: uid,
+      name: nombre,
+      nombre,
+      email,
+      type: 'comercio',
+      numeroComercio,
+      telefono,
+      ...(perfilCreado?.fotoPerfil ? { fotoPerfil: perfilCreado.fotoPerfil } : {}),
+    };
+
+    console.log('✅ Registro completado en Supabase. Iniciando login...');
+    
+    try {
+      await saveComercio(newComercio);
+      await conTimeout(login(newComercio, { email, password, type: 'comercio' }));
+      console.log('✅ Login completado exitosamente');
+      setIsRegistering(false);
+      setRegistroExitoso(true);
+    } catch (loginError: any) {
+      console.error('❌ Error en login:', loginError);
+      setIsRegistering(false);
+      setMensajeError('Registro exitoso pero hubo un problema al iniciar sesión. Por favor, inicia sesión manualmente.');
+    }
+  };
+
   const handleRegister = async () => {
     if (!nombre || !email || !password || !confirmPassword) {
       setMensajeError('Por favor complete todos los campos obligatorios');
@@ -172,7 +211,7 @@ export default function RegistroComercio() {
     try {
       // El metadata viaja a Supabase y el trigger `crear_perfil_usuario`
       // crea la fila en la tabla `comercios` con número C00001 automático.
-      const { user: usuarioAuth, error: authError } = await conTimeout(
+      const { user: usuarioAuth, error: authError, requiereConfirmacion } = await conTimeout(
         signUp(email, password, nombre, {
           type: 'comercio',
           nombre,
@@ -187,38 +226,13 @@ export default function RegistroComercio() {
         return;
       }
 
-      // El perfil ya existe en Supabase con su número de comercio;
-      // si no se pudo leer (ej: falta confirmar email), usamos el local.
-      const { data: perfilCreado } = await conTimeout(getPerfil(usuarioAuth.uid));
-      const numeroComercio =
-        perfilCreado && perfilCreado.type === 'comercio' && perfilCreado.numeroComercio
-          ? perfilCreado.numeroComercio
-          : `${await getNextComercioNumber()}`;
-      
-      const newComercio: Comercio = {
-        id: usuarioAuth.uid,
-        name: nombre,
-        nombre,
-        email,
-        type: 'comercio',
-        numeroComercio,
-        telefono,
-        ...(perfilCreado?.fotoPerfil ? { fotoPerfil: perfilCreado.fotoPerfil } : {}),
-      };
-
-      console.log('✅ Registro completado en Supabase. Iniciando login...');
-      
-      try {
-        await saveComercio(newComercio);
-        await conTimeout(login(newComercio, { email, password, type: 'comercio' }));
-        console.log('✅ Login completado exitosamente');
+      if (requiereConfirmacion) {
         setIsRegistering(false);
-        setRegistroExitoso(true);
-      } catch (loginError: any) {
-        console.error('❌ Error en login:', loginError);
-        setIsRegistering(false);
-        setMensajeError('Registro exitoso pero hubo un problema al iniciar sesión. Por favor, inicia sesión manualmente.');
+        setEmailPendiente(email.trim());
+        return;
       }
+
+      await finalizarRegistro(usuarioAuth.uid);
     } catch (error: any) {
       setIsRegistering(false);
       setMensajeError(
@@ -399,6 +413,14 @@ export default function RegistroComercio() {
           </>
         )}
       </View>
+      <ConfirmarCorreo
+        email={emailPendiente}
+        onCancelar={() => setEmailPendiente(null)}
+        onConfirmado={async (usuario) => {
+          await finalizarRegistro(usuario.uid);
+          setEmailPendiente(null);
+        }}
+      />
     </ScrollView>
   );
 }

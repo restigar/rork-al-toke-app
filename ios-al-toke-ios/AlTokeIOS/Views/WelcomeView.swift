@@ -212,6 +212,7 @@ struct LoginSheet: View {
     @State private var isLoading = false
     @State private var mensajeError: String?
     @State private var ofrecerBiometria = false
+    @State private var confirmando = false
 
     var body: some View {
         NavigationStack {
@@ -257,6 +258,9 @@ struct LoginSheet: View {
                 .padding(20)
             }
             .background(Color.white)
+            .sheet(isPresented: $confirmando) {
+                ConfirmarCorreoView(email: email, reenviarAlAbrir: true) { dismiss() }
+            }
             .navigationTitle("Iniciar sesión")
             .navigationBarTitleDisplayMode(.inline)
             .alert("¿Activar \(BiometriaService.nombre)?", isPresented: $ofrecerBiometria) {
@@ -289,7 +293,11 @@ struct LoginSheet: View {
                 dismiss()
             }
         } catch {
-            mensajeError = SupabaseService.mensajeAmigable(error)
+            if (error as? SupabaseService.ServiceError)?.codigo == "email_not_confirmed" {
+                confirmando = true
+            } else {
+                mensajeError = SupabaseService.mensajeAmigable(error)
+            }
         }
         isLoading = false
     }

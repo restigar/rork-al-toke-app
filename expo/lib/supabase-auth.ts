@@ -34,7 +34,8 @@ export const mensajeAmigable = (error: any): string => {
   const mensajes: Record<string, string> = {
     'invalid_credentials': 'Email o contraseña incorrectos.',
     'user_already_registered': 'Ese email ya está registrado. Iniciá sesión con esa cuenta o usá otro email.',
-    'email_not_confirmed': 'Tu email aún no fue confirmado. Revisá tu casilla (y spam) y hacé clic en el enlace de confirmación.',
+    'email_not_confirmed': 'Tu email aún no fue confirmado. Ingresá el código que te enviamos por email.',
+    'otp_expired': 'El código es incorrecto o ya venció. Revisalo o pedí uno nuevo.',
     'user_banned': 'Esta cuenta fue deshabilitada. Contactá a soporte.',
     'user_not_found': 'No existe una cuenta con ese email.',
     'weak_password': 'La contraseña es muy débil. Usá al menos 6 caracteres.',
@@ -80,7 +81,8 @@ export const signIn = async (email: string, password: string) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       console.error('❌ Error al iniciar sesión:', error.message);
-      return { user: null, error: mensajeAmigable(error) };
+      const sinConfirmar = error.code === 'email_not_confirmed' || error.message.includes('Email not confirmed');
+      return { user: null, error: mensajeAmigable(error), sinConfirmar };
     }
     const user = normalizarUsuario(data.user);
     console.log('✅ Usuario autenticado:', user?.uid);
@@ -122,18 +124,37 @@ export const signUp = async (
     const user = normalizarUsuario(data.user);
     console.log('✅ Usuario registrado:', user?.uid, '| sesión:', Boolean(data.session));
 
-    // Si Supabase exige confirmar email, no hay sesión activa.
-    if (!data.session) {
-      return {
-        user,
-        error: 'Cuenta creada. Revisá tu casilla de email y confirmá el registro para iniciar sesión.',
-      };
+    // Con confirmación activa, un email repetido vuelve sin error y sin identidades.
+    if (data.user && data.user.identities?.length === 0) {
+      return { user: null, error: mensajeAmigable({ code: 'email_exists' }) };
     }
 
-    return { user, error: null };
+    // Sin sesión: falta confirmar el correo con el código.
+    return { user, error: null, requiereConfirmacion: !data.session };
   } catch (error: any) {
     console.error('❌ Error al registrar usuario:', error?.message);
     return { user: null, error: mensajeAmigable(error) };
+  }
+};
+
+/** Confirma el correo con el código recibido; deja la sesión iniciada. */
+export const confirmarCodigo = async (email: string, token: string) => {
+  try {
+    const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+    if (error) return { user: null, error: mensajeAmigable(error) };
+    return { user: normalizarUsuario(data.user), error: null };
+  } catch (error: unknown) {
+    return { user: null, error: mensajeAmigable(error) };
+  }
+};
+
+/** Envía un código de confirmación nuevo. */
+export const reenviarCodigo = async (email: string) => {
+  try {
+    const { error } = await supabase.auth.resend({ type: 'signup', email });
+    return { error: error ? mensajeAmigable(error) : null };
+  } catch (error: unknown) {
+    return { error: mensajeAmigable(error) };
   }
 };
 

@@ -31,12 +31,16 @@ final class AppState {
 
     /// Registra un nuevo cliente o comercio: cuenta de Auth + documento en /users
     /// (uid de Auth como ID del documento, igual que exige el panel admin).
+    /// Devuelve `false` si falta confirmar el correo con el código.
     func registrar(role: UserRole, email: String, password: String,
                    metadata: [String: Any] = [:],
-                   armarPerfil: @MainActor (String, String) -> UserProfile) async throws {
+                   armarPerfil: @MainActor (String, String) -> UserProfile) async throws -> Bool {
         var meta = metadata
         meta["type"] = role == .cliente ? "cliente" : "comercio"
-        let uid = try await SupabaseService.signUp(email: email, password: password, metadata: meta)
+        guard let uid = try await SupabaseService.signUp(email: email, password: password, metadata: meta) else {
+            SupabaseService.guardarPendiente(armarPerfil("", ""), email: email)
+            return false
+        }
         // El trigger de Supabase crea la fila y asigna el número; completamos el resto.
         var numero = ""
         for _ in 0..<5 {
@@ -49,10 +53,21 @@ final class AppState {
         let nuevoPerfil = armarPerfil(uid, numero)
         try await SupabaseService.savePerfil(nuevoPerfil)
         perfil = (try? await SupabaseService.fetchPerfil(userId: uid)) ?? nuevoPerfil
+        return true
+    }
+
+    func confirmarCorreo(email: String, codigo: String) async throws {
+        let usuario = try await SupabaseService.confirmarCodigo(email: email, codigo: codigo)
+        try await cargarPerfil(usuario: usuario, email: email)
     }
 
     func iniciarSesion(email: String, password: String) async throws {
         let usuario = try await SupabaseService.signIn(email: email, password: password)
+        try await cargarPerfil(usuario: usuario, email: email)
+    }
+
+    private func cargarPerfil(usuario: String, email: String) async throws {
+        await SupabaseService.aplicarPendiente(email: email, userId: usuario)
         guard let perfilCargado = try await SupabaseService.fetchPerfil(userId: usuario) else {
             SupabaseService.signOut()
             throw AppError.perfilNoEncontrado

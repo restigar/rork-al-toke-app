@@ -15,6 +15,7 @@ struct RegistroClienteView: View {
     @State private var isLoading = false
     @State private var mensajeError: String?
     @State private var registroExitoso = false
+    @State private var confirmando = false
 
     var body: some View {
         ScrollView {
@@ -56,6 +57,9 @@ struct RegistroClienteView: View {
             .padding(16)
         }
         .background(Color.appBackground)
+        .sheet(isPresented: $confirmando) {
+            ConfirmarCorreoView(email: email)
+        }
         .navigationTitle("Registro Cliente")
         .navigationBarTitleDisplayMode(.inline)
         .tint(.brand)
@@ -92,7 +96,7 @@ struct RegistroClienteView: View {
         isLoading = true
         mensajeError = nil
         do {
-            try await appState.registrar(role: .cliente, email: email, password: password,
+            let activa = try await appState.registrar(role: .cliente, email: email, password: password,
                                           metadata: ["nombre": firstName, "apellido": lastName, "nombre_completo": "\(firstName) \(lastName)"]) { uid, numero in
                 UserProfile(
                     id: uid,
@@ -104,7 +108,11 @@ struct RegistroClienteView: View {
                 )
             }
             isLoading = false
-            registroExitoso = true
+            if activa {
+                registroExitoso = true
+            } else {
+                confirmando = true
+            }
         } catch {
             isLoading = false
             mensajeError = SupabaseService.mensajeAmigable(error)
