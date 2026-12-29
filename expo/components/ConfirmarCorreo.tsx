@@ -13,18 +13,34 @@ interface Props {
 }
 
 const ESPERA = 60;
+/** Debe coincidir con "Email OTP expiration" en Supabase. */
+const VIGENCIA = 150;
+
+const reloj = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
 export default function ConfirmarCorreo({ email, reenviarAlAbrir, onConfirmado, onCancelar }: Props) {
   const [codigo, setCodigo] = useState('');
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [verificando, setVerificando] = useState(false);
-  const [espera, setEspera] = useState(ESPERA);
+  // Se mide con la hora real para que siga corriendo al salir a mirar el correo.
+  const [enviadoEn, setEnviadoEn] = useState(() => Date.now());
+  const [ahora, setAhora] = useState(() => Date.now());
+  const transcurrido = Math.max(0, Math.floor((ahora - enviadoEn) / 1000));
+  const espera = Math.max(0, ESPERA - transcurrido);
+  const vigencia = Math.max(0, VIGENCIA - transcurrido);
+
+  const reiniciarReloj = () => {
+    const t = Date.now();
+    setEnviadoEn(t);
+    setAhora(t);
+  };
 
   const reenviar = async (destino: string) => {
     setError('');
     setAviso('');
-    setEspera(ESPERA);
+    setCodigo('');
+    reiniciarReloj();
     const { error: fallo } = await reenviarCodigo(destino);
     if (fallo) setError(fallo);
     else setAviso('Te enviamos un código nuevo.');
@@ -35,15 +51,15 @@ export default function ConfirmarCorreo({ email, reenviarAlAbrir, onConfirmado, 
     setCodigo('');
     setError('');
     setAviso('');
-    setEspera(ESPERA);
+    reiniciarReloj();
     if (reenviarAlAbrir) void reenviar(email);
   }, [email, reenviarAlAbrir]);
 
   useEffect(() => {
-    if (!email || espera <= 0) return;
-    const timer = setTimeout(() => setEspera((s) => s - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [email, espera]);
+    if (!email) return;
+    const timer = setInterval(() => setAhora(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [email]);
 
   const confirmar = async () => {
     if (!email) return;
@@ -72,11 +88,10 @@ export default function ConfirmarCorreo({ email, reenviarAlAbrir, onConfirmado, 
           <View style={styles.icono}>
             <Mail size={34} color="#1a2332" />
           </View>
-          <Text style={styles.titulo}>Confirmá tu correo</Text>
+          <Text style={styles.titulo}>Verificá tu correo electrónico</Text>
           <Text style={styles.texto}>
-            Te enviamos un código a{'\n'}
+            Ingresá el código de verificación que enviamos a{'\n'}
             <Text style={styles.email}>{email}</Text>
-            {'\n'}Ingresalo para activar tu cuenta. Si no lo ves, revisá la carpeta de spam.
           </Text>
           <TextInput
             style={styles.input}
@@ -89,18 +104,22 @@ export default function ConfirmarCorreo({ email, reenviarAlAbrir, onConfirmado, 
             placeholder="Código"
             placeholderTextColor="#9ca3af"
           />
+          <Text style={styles.vence}>
+            {vigencia > 0 ? `El código vence en ${reloj(vigencia)}` : 'El código venció. Pedí uno nuevo.'}
+          </Text>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {aviso ? <Text style={styles.aviso}>{aviso}</Text> : null}
           <TouchableOpacity style={styles.boton} onPress={confirmar} disabled={verificando}>
-            {verificando ? <ActivityIndicator color="#fff" /> : <Text style={styles.botonTexto}>Confirmar</Text>}
+            {verificando ? <ActivityIndicator color="#fff" /> : <Text style={styles.botonTexto}>Verificar</Text>}
           </TouchableOpacity>
           <TouchableOpacity style={styles.link} disabled={espera > 0} onPress={() => email && reenviar(email)}>
             <Text style={[styles.linkTexto, espera > 0 && styles.linkApagado]}>
-              {espera > 0 ? `Reenviar código en ${espera} s` : 'Reenviar código'}
+              {espera > 0 ? `¿No recibiste el código? Reenviar en ${espera} s` : '¿No recibiste el código? Reenviar'}
             </Text>
           </TouchableOpacity>
+          <Text style={styles.spam}>Si no lo encontrás, revisá la carpeta de spam o correo no deseado.</Text>
           <TouchableOpacity style={styles.link} onPress={onCancelar}>
-            <Text style={styles.linkTexto}>Usar otro email o volver</Text>
+            <Text style={styles.linkTexto}>Cambiar correo electrónico</Text>
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -116,6 +135,8 @@ const styles = StyleSheet.create({
   texto: { fontSize: 15, lineHeight: 22, color: '#4b5563', textAlign: 'center', marginBottom: 24 },
   email: { fontWeight: '700', color: '#1a2332' },
   input: { borderWidth: 1.5, borderColor: '#d1d5db', borderRadius: 12, padding: 14, fontSize: 26, letterSpacing: 4, textAlign: 'center', color: '#1a2332', marginBottom: 12 },
+  vence: { color: '#4b5563', textAlign: 'center', marginBottom: 12, fontVariant: ['tabular-nums'] },
+  spam: { color: '#6b7280', fontSize: 13, textAlign: 'center', marginTop: 4 },
   error: { color: '#dc2626', textAlign: 'center', marginBottom: 12 },
   aviso: { color: '#047857', textAlign: 'center', marginBottom: 12 },
   boton: { backgroundColor: '#1a2332', borderRadius: 12, padding: 16, alignItems: 'center' },
