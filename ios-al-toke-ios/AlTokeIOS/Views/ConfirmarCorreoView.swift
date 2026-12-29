@@ -5,6 +5,7 @@ struct ConfirmarCorreoView: View {
     let email: String
     /// Pide un código nuevo al abrir (cuando se llega desde el inicio de sesión).
     var reenviarAlAbrir = false
+    var opcional = false
     var onConfirmado: () -> Void = {}
 
     @Environment(AppState.self) private var appState
@@ -21,8 +22,8 @@ struct ConfirmarCorreoView: View {
     /// Debe coincidir con "Email OTP expiration" en Supabase.
     private let vigenciaTotal = 150
     private var transcurrido: Int { max(0, Int(ahora.timeIntervalSince(enviadoEn))) }
-    private var espera: Int { max(0, 60 - transcurrido) }
-    private var vigencia: Int { max(0, vigenciaTotal - transcurrido) }
+    private var restante: Int { max(0, vigenciaTotal - transcurrido) }
+    private var reloj: String { String(format: "%02d:%02d", restante / 60, restante % 60) }
 
     var body: some View {
         NavigationStack {
@@ -49,10 +50,10 @@ struct ConfirmarCorreoView: View {
                         .multilineTextAlignment(.center)
                         .styledField()
                         .onChange(of: codigo) { _, nuevo in
-                            codigo = String(nuevo.filter(\.isNumber).prefix(10))
+                            codigo = String(nuevo.filter(\.isNumber).prefix(6))
                         }
 
-                    Text(vigencia > 0 ? String(format: "El código vence en %02d:%02d", vigencia / 60, vigencia % 60) : "El código venció. Pedí uno nuevo.")
+                    Text(restante > 0 ? "El código vence en \(reloj)" : "El código venció. Pedí uno nuevo.")
                         .font(.system(size: 14).monospacedDigit())
                         .foregroundStyle(.secondary)
 
@@ -68,17 +69,17 @@ struct ConfirmarCorreoView: View {
                         Task { await confirmar() }
                     }
 
-                    Button(espera > 0 ? "¿No recibiste el código? Reenviar en \(espera) s" : "¿No recibiste el código? Reenviar") {
+                    Button(restante > 0 ? "Reenviar código en \(reloj)" : "Reenviar código") {
                         Task { await reenviar() }
                     }
-                    .disabled(espera > 0)
+                    .disabled(restante > 0)
 
                     Text("Si no lo encontrás, revisá la carpeta de spam o correo no deseado.")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
 
-                    Button("Cambiar correo electrónico") { dismiss() }
+                    Button(opcional ? "Verificar más tarde" : "Cambiar correo electrónico") { dismiss() }
                 }
                 .padding(24)
             }
@@ -86,7 +87,11 @@ struct ConfirmarCorreoView: View {
             .tint(.brand)
         }
         .task {
-            if reenviarAlAbrir { await reenviar() }
+            if reenviarAlAbrir {
+                await reenviar()
+            } else {
+                _ = await SupabaseService.registrarEnvio(email: email)
+            }
         }
         .task {
             while (try? await Task.sleep(for: .seconds(1))) != nil {
@@ -119,9 +124,15 @@ struct ConfirmarCorreoView: View {
         codigo = ""
         enviadoEn = Date()
         ahora = enviadoEn
+        let espera = await SupabaseService.registrarEnvio(email: email)
+        if espera > 0 {
+            enviadoEn = Date().addingTimeInterval(-Double(vigenciaTotal - min(espera, vigenciaTotal)))
+            aviso = "Ya te enviamos un código hace poco. Usá ese (revisá Spam) o esperá para pedir otro."
+            return
+        }
         do {
-            try await SupabaseService.reenviarCodigo(email: email)
-            aviso = "Te enviamos un código nuevo."
+            try await SupabaseService.enviarCodigo(email: email)
+            aviso = "Te enviamos un código. Si no lo ves, revisá Spam."
         } catch {
             mensajeError = SupabaseService.mensajeAmigable(error)
         }

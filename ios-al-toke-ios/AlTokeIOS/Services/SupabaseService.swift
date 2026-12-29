@@ -105,6 +105,10 @@ enum SupabaseService {
     }
 
     private static func traducir(codigo: String, texto: String) -> String {
+        if let rango = texto.range(of: #"after \d+ second"#, options: .regularExpression) {
+            let segundos = texto[rango].filter(\.isNumber)
+            return "Todavía falta para reenviar: esperá \(segundos) segundos. Mientras tanto revisá Spam."
+        }
         switch codigo {
         case "invalid_credentials": return "Email o contraseña incorrectos."
         case "user_already_exists", "email_exists": return "Ese email ya está registrado. Iniciá sesión o usá otro email."
@@ -182,10 +186,37 @@ enum SupabaseService {
         return try procesarSesion(data)
     }
 
-    static func reenviarCodigo(email: String) async throws {
-        let body = try JSONSerialization.data(withJSONObject: ["type": "signup", "email": email])
-        let (data, status) = try await request(path: "/auth/v1/resend", method: "POST", body: body, autenticado: false)
+    /// Registra el envío y devuelve los segundos que faltan (0 = se puede). Si no está disponible, no bloquea.
+    static func registrarEnvio(email: String) async -> Int {
+        guard let body = try? JSONSerialization.data(withJSONObject: ["p_email": email]),
+              let (data, status) = try? await request(path: "/rest/v1/rpc/register_verification_send", method: "POST", body: body),
+              status == 200, let r = json(data) as? [String: Any], r["permitido"] as? Bool == false else { return 0 }
+        return r["segundos_restantes"] as? Int ?? 150
+    }
+
+    /// Con sesión abierta (confirmación global apagada) usa el correo OTP; si no, reenvía el de registro.
+    static func enviarCodigo(email: String) async throws {
+        let conSesion = sesion?.email.lowercased() == email.lowercased()
+        let cuerpo: [String: Any] = conSesion ? ["email": email, "create_user": false] : ["type": "signup", "email": email]
+        let body = try JSONSerialization.data(withJSONObject: cuerpo)
+        let (data, status) = try await request(path: conSesion ? "/auth/v1/otp" : "/auth/v1/resend",
+                                               method: "POST", body: body, autenticado: false)
         guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
+    static func marcarVerificado() async {
+        _ = try? await request(path: "/rest/v1/rpc/mark_email_verified", method: "POST", body: Data("{}".utf8))
+        _ = try? await request(path: "/auth/v1/user", method: "PUT", body: Data(#"{"data":{"correo_verificado":true}}"#.utf8))
+    }
+
+    static func estaVerificado() async -> Bool {
+        if let (data, status) = try? await request(path: "/rest/v1/rpc/is_email_verified", method: "POST", body: Data("{}".utf8)),
+           status == 200 {
+            return String(data: data, encoding: .utf8) == "true"
+        }
+        guard let (data, status) = try? await request(path: "/auth/v1/user"), status == 200,
+              let meta = (json(data) as? [String: Any])?["user_metadata"] as? [String: Any] else { return false }
+        return meta["correo_verificado"] as? Bool == true
     }
 
     /// Guarda los datos del comercio que no se pueden enviar hasta confirmar el correo.

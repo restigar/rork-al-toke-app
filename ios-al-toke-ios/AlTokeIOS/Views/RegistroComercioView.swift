@@ -20,6 +20,8 @@ struct RegistroComercioView: View {
     @State private var mensajeError: String?
     @State private var registroExitoso = false
     @State private var confirmando = false
+    /// Ya hay sesión (confirmación global apagada): se puede verificar más tarde.
+    @State private var opcional = false
 
     private var categoriasDisponibles: [String] { Rubros.categorias(tipo: tipo) }
     private var subRubrosDisponibles: [String] { Rubros.subRubros(tipo: tipo, rubro: rubro) }
@@ -105,8 +107,12 @@ struct RegistroComercioView: View {
             .padding(16)
         }
         .background(Color.appBackground)
-        .sheet(isPresented: $confirmando) {
-            ConfirmarCorreoView(email: email)
+        .sheet(isPresented: $confirmando, onDismiss: {
+            guard opcional else { return }
+            appState.activarPendiente()
+            registroExitoso = true
+        }) {
+            ConfirmarCorreoView(email: email, reenviarAlAbrir: opcional, opcional: opcional)
         }
         .navigationTitle("Registro Comercio")
         .navigationBarTitleDisplayMode(.inline)
@@ -170,11 +176,8 @@ struct RegistroComercioView: View {
                 )
             }
             isLoading = false
-            if activa {
-                registroExitoso = true
-            } else {
-                confirmando = true
-            }
+            opcional = activa
+            confirmando = true
         } catch {
             isLoading = false
             mensajeError = SupabaseService.mensajeAmigable(error)

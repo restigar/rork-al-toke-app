@@ -46,6 +46,11 @@ export const mensajeAmigable = (error: any): string => {
     'signup_disabled': 'El registro está temporalmente deshabilitado. Contactá a soporte.',
   };
 
+  const segundos = /after (\d+) seconds?/.exec(texto)?.[1];
+  if (segundos) {
+    return `Todavía falta para reenviar: esperá ${segundos} segundos. Mientras tanto revisá Spam.`;
+  }
+
   if (codigo && mensajes[codigo]) {
     return mensajes[codigo];
   }
@@ -145,16 +150,6 @@ export const confirmarCodigo = async (email: string, token: string) => {
     return { user: normalizarUsuario(data.user), error: null };
   } catch (error: unknown) {
     return { user: null, error: mensajeAmigable(error) };
-  }
-};
-
-/** Envía un código de confirmación nuevo. */
-export const reenviarCodigo = async (email: string) => {
-  try {
-    const { error } = await supabase.auth.resend({ type: 'signup', email });
-    return { error: error ? mensajeAmigable(error) : null };
-  } catch (error: unknown) {
-    return { error: mensajeAmigable(error) };
   }
 };
 

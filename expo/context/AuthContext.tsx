@@ -8,6 +8,7 @@ import { Alert, Platform } from 'react-native';
 import type { User } from '../types';
 import { subscribeToAuthChanges, obtenerSesionActual } from '../lib/supabase-auth';
 import { getPerfil, actualizarPerfil } from '../lib/supabase-db';
+import { estaVerificado } from '../lib/verificacion-email';
 
 const USER_STORAGE_KEY = '@altoke_user';
 const BIOMETRIC_ENABLED_KEY = '@altoke_biometric_enabled';
@@ -109,6 +110,19 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       console.error('❌ [AuthContext] Error configurando listener de Supabase:', error);
     }
   }, [user]);
+
+  const [emailVerificado, setEmailVerificado] = useState<boolean>(false);
+  const refrescarVerificacion = useCallback(async () => {
+    setEmailVerificado(await estaVerificado());
+  }, []);
+
+  useEffect(() => {
+    // USER_UPDATED llega al guardar la verificación.
+    void refrescarVerificacion();
+    return subscribeToAuthChanges(() => {
+      setTimeout(() => void refrescarVerificacion(), 0);
+    });
+  }, [user?.id, refrescarVerificacion]);
 
   const checkBiometricAvailability = async () => {
     if (Platform.OS === 'web') {
@@ -331,5 +345,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     requestLocationPermission,
     skipLocationPermission,
     getCredentials,
-  }), [user, isLoading, login, logout, updateUser, deleteAccount, isBiometricEnabled, isBiometricAvailable, enableBiometric, disableBiometric, authenticateWithBiometric, showLocationPrompt, requestLocationPermission, skipLocationPermission, getCredentials]);
+    emailVerificado,
+    refrescarVerificacion,
+  }), [emailVerificado, refrescarVerificacion, user, isLoading, login, logout, updateUser, deleteAccount, isBiometricEnabled, isBiometricAvailable, enableBiometric, disableBiometric, authenticateWithBiometric, showLocationPrompt, requestLocationPermission, skipLocationPermission, getCredentials]);
 });

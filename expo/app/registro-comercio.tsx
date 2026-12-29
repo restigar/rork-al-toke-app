@@ -147,6 +147,7 @@ export default function RegistroComercio() {
   const handleAppleSignIn = async () => registrarConOAuth('apple');
 
   const [emailPendiente, setEmailPendiente] = useState<string | null>(null);
+  const [uidSinVerificar, setUidSinVerificar] = useState<string | null>(null);
 
   /** Carga el perfil recién creado e inicia la sesión en la app. */
   const finalizarRegistro = async (uid: string) => {
@@ -226,13 +227,10 @@ export default function RegistroComercio() {
         return;
       }
 
-      if (requiereConfirmacion) {
-        setIsRegistering(false);
-        setEmailPendiente(email.trim());
-        return;
-      }
-
-      await finalizarRegistro(usuarioAuth.uid);
+      setIsRegistering(false);
+      // Con sesión ya abierta (confirmación global apagada) se puede verificar más tarde.
+      setUidSinVerificar(requiereConfirmacion ? null : usuarioAuth.uid);
+      setEmailPendiente(email.trim());
     } catch (error: any) {
       setIsRegistering(false);
       setMensajeError(
@@ -415,7 +413,16 @@ export default function RegistroComercio() {
       </View>
       <ConfirmarCorreo
         email={emailPendiente}
-        onCancelar={() => setEmailPendiente(null)}
+        reenviarAlAbrir={uidSinVerificar !== null}
+        opcional={uidSinVerificar !== null}
+        onCancelar={() => {
+          setEmailPendiente(null);
+          if (uidSinVerificar) {
+            finalizarRegistro(uidSinVerificar).catch(() =>
+              setMensajeError('Tu cuenta fue creada. Iniciá sesión para continuar.'),
+            );
+          }
+        }}
         onConfirmado={async (usuario) => {
           await finalizarRegistro(usuario.uid);
           setEmailPendiente(null);

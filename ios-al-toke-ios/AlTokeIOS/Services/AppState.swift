@@ -6,7 +6,12 @@ import CoreLocation
 final class AppState {
     static let shared = AppState()
 
-    private(set) var perfil: UserProfile?
+    private(set) var perfil: UserProfile? {
+        didSet { Task { await refrescarVerificacion() } }
+    }
+    private(set) var emailVerificado = false
+    /// Perfil recién creado que espera a que se cierre la pantalla de verificación.
+    private var porActivar: UserProfile?
     private(set) var isLoading = true
 
     var isLoggedIn: Bool { perfil != nil }
@@ -52,12 +57,22 @@ final class AppState {
         }
         let nuevoPerfil = armarPerfil(uid, numero)
         try await SupabaseService.savePerfil(nuevoPerfil)
-        perfil = (try? await SupabaseService.fetchPerfil(userId: uid)) ?? nuevoPerfil
+        porActivar = (try? await SupabaseService.fetchPerfil(userId: uid)) ?? nuevoPerfil
         return true
+    }
+
+    func refrescarVerificacion() async {
+        emailVerificado = perfil == nil ? false : await SupabaseService.estaVerificado()
+    }
+
+    func activarPendiente() {
+        if perfil == nil { perfil = porActivar }
+        porActivar = nil
     }
 
     func confirmarCorreo(email: String, codigo: String) async throws {
         let usuario = try await SupabaseService.confirmarCodigo(email: email, codigo: codigo)
+        await SupabaseService.marcarVerificado()
         try await cargarPerfil(usuario: usuario, email: email)
     }
 
