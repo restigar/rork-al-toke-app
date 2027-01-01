@@ -6,6 +6,7 @@ struct ComercioDashboardView: View {
     @State private var showEditar = false
     @State private var verComoCliente = false
     @State private var showEliminarConfirmacion = false
+    @State private var errorAlEliminar = false
     @State private var isEliminando = false
 
     var body: some View {
@@ -40,6 +41,11 @@ struct ComercioDashboardView: View {
             }
             .sheet(isPresented: $showEditar) {
                 EditarPerfilView()
+            }
+            .alert("No se pudo eliminar la cuenta", isPresented: $errorAlEliminar) {
+                Button("Aceptar", role: .cancel) {}
+            } message: {
+                Text("Probá de nuevo o escribinos a info@al-toke.com.")
             }
             .confirmationDialog("¿Eliminar tu cuenta?", isPresented: $showEliminarConfirmacion, titleVisibility: .visible) {
                 Button("Eliminar definitivamente", role: .destructive) {
@@ -251,7 +257,7 @@ struct ComercioDashboardView: View {
         do {
             try await appState.eliminarCuenta()
         } catch {
-            print("⚠️ Error al eliminar cuenta: \(error.localizedDescription)")
+            errorAlEliminar = true
         }
         isEliminando = false
     }

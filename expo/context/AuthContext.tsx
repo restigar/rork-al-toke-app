@@ -1,3 +1,4 @@
+import { supabase } from '@/lib/supabase';
 import createContextHook from '@nkzw/create-context-hook';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -219,6 +220,10 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
 
   const deleteAccount = useCallback(async () => {
     try {
+      // Borra el usuario en el servidor para que el correo quede libre.
+      const { error } = await supabase.rpc('eliminar_mi_cuenta');
+      if (error) throw error;
+      await supabase.auth.signOut({ scope: 'local' });
       await AsyncStorage.removeItem(USER_STORAGE_KEY);
       await AsyncStorage.removeItem(BIOMETRIC_ENABLED_KEY);
       await AsyncStorage.removeItem(LOCATION_ASKED_KEY);

@@ -101,8 +101,8 @@ final class AppState {
     }
 
     func eliminarCuenta() async throws {
-        guard let perfil else { return }
-        try await SupabaseService.deleteAccount(userId: perfil.id, esComercio: perfil.esComercio)
+        guard perfil != nil else { return }
+        try await SupabaseService.deleteAccount()
         self.perfil = nil
     }
 

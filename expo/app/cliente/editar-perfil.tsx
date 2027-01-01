@@ -89,8 +89,12 @@ export default function EditarPerfilCliente() {
           text: 'Eliminar',
           style: 'destructive',
           onPress: async () => {
-            await deleteAccount();
-            router.replace('/');
+            try {
+              await deleteAccount();
+              router.replace('/');
+            } catch {
+              Alert.alert('No se pudo eliminar la cuenta', 'Probá de nuevo o escribinos a info@al-toke.com.');
+            }
           },
         },
       ]

@@ -256,15 +256,9 @@ enum SupabaseService {
         guard (200..<300).contains(status) else { throw errorDe(data, status) }
     }
 
-    /// Borra los datos del usuario (ofertas y perfil) y cierra la sesión.
-    /// La cuenta de acceso se elimina desde soporte (no se puede con la clave pública).
-    static func deleteAccount(userId: String, esComercio: Bool) async throws {
-        if esComercio {
-            _ = try await request(path: "/rest/v1/ofertas?comercio_id=eq.\(userId)", method: "DELETE")
-        }
-        _ = try? await request(path: "/rest/v1/rifas?cliente_id=eq.\(userId)", method: "DELETE")
-        let tabla = esComercio ? "comercios" : "clientes"
-        let (data, status) = try await request(path: "/rest/v1/\(tabla)?id=eq.\(userId)", method: "DELETE")
+    /// Elimina el usuario en el servidor (perfil y datos en cascada) y cierra la sesión.
+    static func deleteAccount() async throws {
+        let (data, status) = try await request(path: "/rest/v1/rpc/eliminar_mi_cuenta", method: "POST", body: Data("{}".utf8))
         guard (200..<300).contains(status) else { throw errorDe(data, status) }
         guardarSesion(nil)
     }
