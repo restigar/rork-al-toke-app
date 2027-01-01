@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, MessageCircle, Map as MapIcon } from 'lucide-react-native';
+import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, MessageCircle, Map as MapIcon, Star } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
 import { generateText } from '@rork-ai/toolkit-sdk';
@@ -20,6 +20,8 @@ import type { Comercio } from '../../types';
 import { coincide } from '../../lib/busqueda';
 import { fetchPromedios, type PromedioValoracion } from '../../lib/valoraciones';
 import { Estrellas } from '../../components/Estrellas';
+import ValorarComercioModal from '../../components/ValorarComercioModal';
+import { useAuth } from '../../context/AuthContext';
 
 interface ComercioConDistancia extends Comercio {
   distancia?: number;
@@ -36,7 +38,11 @@ export default function BuscarComercios() {
   const insets = useSafeAreaInsets();
   
   const { comercios, ofertas, recargar } = useBusiness();
-  useFocusEffect(React.useCallback(() => { recargar(); }, [recargar]));
+  const { user } = useAuth();
+  useFocusEffect(React.useCallback(() => {
+    recargar();
+    void fetchPromedios().then(setPromedios);
+  }, [recargar]));
   
   const [resultados, setResultados] = useState<ComercioConDistancia[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -46,6 +52,7 @@ export default function BuscarComercios() {
   const [showOrdenMenu, setShowOrdenMenu] = useState<boolean>(false);
   const [showFiltroMenu, setShowFiltroMenu] = useState<boolean>(false);
   const [promedios, setPromedios] = useState<Record<string, PromedioValoracion>>({});
+  const [comercioAValorar, setComercioAValorar] = useState<Comercio | null>(null);
 
   useEffect(() => {
     void fetchPromedios().then(setPromedios);
@@ -279,6 +286,34 @@ Devolvé SOLO los números de los comercios que vendan o presten lo buscado (ej:
     router.push(`/cliente/ofertas-comercio?id=${comercioId}`);
   };
 
+  const recargarPromedios = () => { void fetchPromedios().then(setPromedios); };
+
+  // Estrellas + botón Valorar: siempre visibles (sobre la foto, o arriba de la tarjeta si no hay foto).
+  const filaValoracion = (comercio: ComercioConDistancia, sobreFoto: boolean) => {
+    const prom = promedios[comercio.id];
+    const cantidad = prom?.cantidad ?? 0;
+    return (
+      <View style={sobreFoto ? styles.estrellasOverlay : styles.valoracionSinFoto}>
+        <View style={styles.estrellasPill}>
+          <Estrellas valor={prom?.promedio ?? 0} tamano={14} />
+          <Text style={styles.estrellasTexto}>
+            {cantidad > 0 ? `${(prom?.promedio ?? 0).toFixed(1)} (${cantidad})` : 'Sin valoraciones'}
+          </Text>
+        </View>
+        {user?.type === 'cliente' && (
+          <TouchableOpacity
+            style={styles.valorarOverlayButton}
+            onPress={() => setComercioAValorar(comercio)}
+            accessibilityLabel={`Valorar ${comercio.nombre}`}
+          >
+            <Star size={14} color="#fff" fill="#fff" />
+            <Text style={styles.valorarOverlayText}>Valorar</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.headerWrapper}>
@@ -372,22 +407,17 @@ Devolvé SOLO los números de los comercios que vendan o presten lo buscado (ej:
               <View style={styles.resultados}>
                 {resultados.map((comercio) => (
                   <View key={comercio.id} style={styles.comercioCard}>
-                    {comercio.fotoPerfil && (
+                    {comercio.fotoPerfil ? (
                       <View style={styles.imagenWrap}>
                         <Image
                           source={{ uri: comercio.fotoPerfil }}
                           style={styles.comercioImagen}
                           resizeMode="cover"
                         />
-                        {promedios[comercio.id] && promedios[comercio.id].cantidad > 0 && (
-                          <View style={styles.estrellasOverlay}>
-                            <Estrellas valor={promedios[comercio.id].promedio} tamano={14} />
-                            <Text style={styles.estrellasTexto}>
-                              {promedios[comercio.id].promedio.toFixed(1)} ({promedios[comercio.id].cantidad})
-                            </Text>
-                          </View>
-                        )}
+                        {filaValoracion(comercio, true)}
                       </View>
+                    ) : (
+                      filaValoracion(comercio, false)
                     )}
                     
                     <View style={styles.comercioContent}>
@@ -460,6 +490,18 @@ Devolvé SOLO los números de los comercios que vendan o presten lo buscado (ej:
               </View>
             )}
           </ScrollView>
+        )}
+
+        {user?.type === 'cliente' && comercioAValorar && (
+          <ValorarComercioModal
+            visible={comercioAValorar !== null}
+            onClose={() => setComercioAValorar(null)}
+            comercioId={comercioAValorar.id}
+            comercioNombre={comercioAValorar.nombre}
+            clienteId={user.id}
+            clienteNombre={user.name ?? 'Cliente'}
+            onGuardada={recargarPromedios}
+          />
         )}
     </View>
   );
@@ -600,14 +642,45 @@ const styles = StyleSheet.create({
   estrellasOverlay: {
     position: 'absolute',
     top: 10,
+    left: 10,
     right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  valoracionSinFoto: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  estrellasPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: 'rgba(255,255,255,0.95)',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
+  },
+  valorarOverlayButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#9dd9c1',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  valorarOverlayText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: 'bold' as const,
   },
   estrellasTexto: {
     fontSize: 13,

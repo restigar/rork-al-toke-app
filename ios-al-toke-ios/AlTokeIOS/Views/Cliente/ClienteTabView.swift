@@ -33,6 +33,7 @@ struct ClienteHomeView: View {
     @State private var comercios: [UserProfile] = []
     @State private var ofertas: [Oferta] = []
     @State private var promedios: [String: SupabaseService.PromedioValoracion] = [:]
+    @State private var comercioAValorar: UserProfile?
     @State private var isLoading = true
     @State private var searchText = ""
     @State private var showVoz = false
@@ -177,7 +178,12 @@ struct ClienteHomeView: View {
                                     NavigationLink {
                                         ComercioDetailView(comercio: item.comercio)
                                     } label: {
-                                        ComercioRow(item: item, promedio: promedios[item.comercio.id])
+                                        ComercioRow(
+                                            item: item,
+                                            promedio: promedios[item.comercio.id],
+                                            puedeValorar: appState.perfil?.esComercio == false,
+                                            onValorar: { comercioAValorar = item.comercio }
+                                        )
                                     }
                                     .listRowSeparator(.hidden)
                                     .listRowBackground(Color.clear)
@@ -240,6 +246,20 @@ struct ClienteHomeView: View {
             .sheet(isPresented: $showCargarRifa) { NavigationStack { CargarRifaView() } }
             .task { await cargarComercios() }
             .refreshable { await cargarComercios() }
+            .sheet(
+                isPresented: Binding(
+                    get: { comercioAValorar != nil },
+                    set: { if !$0 { comercioAValorar = nil } }
+                )
+            ) {
+                if let comercio = comercioAValorar {
+                    ValorarComercioSheet(
+                        comercioId: comercio.id, comercioNombre: comercio.nombreMostrado,
+                        clienteId: appState.perfil?.id ?? "",
+                        clienteNombre: appState.perfil?.nombreMostrado ?? "Cliente"
+                    ) { Task { promedios = await SupabaseService.fetchPromedios() } }
+                }
+            }
         }
     }
 
@@ -358,6 +378,8 @@ struct ComercioConDistancia: Identifiable {
 struct ComercioRow: View {
     let item: ComercioConDistancia
     var promedio: SupabaseService.PromedioValoracion? = nil
+    var puedeValorar: Bool = false
+    var onValorar: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -379,13 +401,24 @@ struct ComercioRow: View {
                         .font(.system(size: 13))
                         .foregroundStyle(.appSecondary)
                 }
-                if let promedio, promedio.cantidad > 0 {
-                    HStack(spacing: 6) {
-                        EstrellasView(valor: promedio.promedio, tamano: 13)
-                        Text(String(format: "%.1f (%d)", promedio.promedio, promedio.cantidad))
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(.appSecondary)
+                HStack(spacing: 6) {
+                    EstrellasView(valor: promedio?.promedio ?? 0, tamano: 13)
+                    Text((promedio?.cantidad ?? 0) > 0
+                         ? String(format: "%.1f (%d)", promedio?.promedio ?? 0, promedio?.cantidad ?? 0)
+                         : "Sin valoraciones")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.appSecondary)
+                }
+                if puedeValorar {
+                    Button { onValorar?() } label: {
+                        Label("Valorar comercio", systemImage: "star.fill")
+                            .font(.system(size: 12, weight: .bold))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(Color.mint)
+                            .foregroundStyle(.white)
+                            .clipShape(.capsule)
                     }
+                    .buttonStyle(.plain)
                 }
                 HStack(spacing: 8) {
                     estadoBadge
