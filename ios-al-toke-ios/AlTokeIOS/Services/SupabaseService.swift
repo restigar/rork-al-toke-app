@@ -263,6 +263,87 @@ enum SupabaseService {
         guardarSesion(nil)
     }
 
+    // MARK: - Valoraciones
+
+    struct Valoracion: Identifiable, Sendable {
+        let id: String
+        let comercioId: String
+        let clienteId: String
+        let clienteNombre: String
+        let estrellas: Int
+        let comentario: String
+        let createdAt: String
+
+        init?(row: [String: Any]) {
+            guard let id = row["id"] as? String, let comercioId = row["comercio_id"] as? String,
+                  let clienteId = row["cliente_id"] as? String, let estrellas = row["estrellas"] as? Int
+            else { return nil }
+            self.id = id
+            self.comercioId = comercioId
+            self.clienteId = clienteId
+            self.clienteNombre = (row["cliente_nombre"] as? String) ?? "Cliente"
+            self.estrellas = estrellas
+            self.comentario = (row["comentario"] as? String) ?? ""
+            self.createdAt = (row["created_at"] as? String) ?? ""
+        }
+    }
+
+    struct PromedioValoracion: Sendable {
+        let promedio: Double
+        let cantidad: Int
+    }
+
+    static func fechaCorta(_ iso: String) -> String {
+        let conFraccion = ISO8601DateFormatter()
+        conFraccion.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let simple = ISO8601DateFormatter()
+        if let fecha = conFraccion.date(from: iso) ?? simple.date(from: iso) {
+            return FechaHelper.formatearCompleto(fecha)
+        }
+        return String(iso.prefix(10))
+    }
+
+    /// Promedio y cantidad por comercio, para las tarjetas. Vacío si la tabla no existe todavía.
+    static func fetchPromedios() async -> [String: PromedioValoracion] {
+        guard let (data, status) = try? await request(path: "/rest/v1/valoraciones?select=comercio_id,estrellas&limit=5000"),
+              status == 200,
+              let filas = json(data) as? [[String: Any]] else { return [:] }
+        var sumas: [String: Int] = [:]
+        var cantidades: [String: Int] = [:]
+        for fila in filas {
+            guard let id = fila["comercio_id"] as? String, let estrellas = fila["estrellas"] as? Int else { continue }
+            sumas[id, default: 0] += estrellas
+            cantidades[id, default: 0] += 1
+        }
+        return Dictionary(uniqueKeysWithValues: sumas.map { id, suma in
+            (id, PromedioValoracion(promedio: Double(suma) / Double(cantidades[id] ?? 1), cantidad: cantidades[id] ?? 0))
+        })
+    }
+
+    static func fetchValoraciones(comercioId: String) async throws -> [Valoracion] {
+        let (data, status) = try await request(path: "/rest/v1/valoraciones?comercio_id=eq.\(comercioId)&select=*&order=created_at.desc&limit=500")
+        guard status == 200 else { throw errorDe(data, status) }
+        return (json(data) as? [[String: Any]] ?? []).compactMap { Valoracion(row: $0) }
+    }
+
+    /// Guarda (crea o actualiza) la valoración del cliente en este comercio.
+    static func guardarValoracion(
+        comercioId: String, clienteId: String, clienteNombre: String, estrellas: Int, comentario: String
+    ) async throws {
+        let limpio = comentario.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fila: [String: Any] = [
+            "comercio_id": comercioId, "cliente_id": clienteId,
+            "cliente_nombre": clienteNombre.isEmpty ? "Cliente" : clienteNombre,
+            "estrellas": estrellas,
+            "comentario": limpio.isEmpty ? NSNull() : limpio,
+        ]
+        let body = try JSONSerialization.data(withJSONObject: fila)
+        let (data, status) = try await request(
+            path: "/rest/v1/valoraciones?on_conflict=comercio_id,cliente_id", method: "POST", body: body,
+            extra: ["Prefer": "resolution=merge-duplicates,return=minimal"])
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
     // MARK: - Perfiles
 
     /// Perfil del usuario: busca primero en `comercios` y luego en `clientes`.

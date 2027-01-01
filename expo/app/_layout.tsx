@@ -29,6 +29,7 @@ function RootLayoutNav() {
       <Stack.Screen name="comercio/informacion" options={{ title: "Información" }} />
       <Stack.Screen name="comercio/cargar-oferta" options={{ title: "Cargar Oferta" }} />
       <Stack.Screen name="comercio/ofertas-activas" options={{ title: "Ofertas Activas" }} />
+      <Stack.Screen name="comercio/comentarios" options={{ title: "Comentarios de clientes" }} />
     </Stack>
   );
 }

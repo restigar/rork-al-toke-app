@@ -18,6 +18,8 @@ import { useBusiness } from '../../context/BusinessContext';
 import { generateText } from '@rork-ai/toolkit-sdk';
 import type { Comercio } from '../../types';
 import { coincide } from '../../lib/busqueda';
+import { fetchPromedios, type PromedioValoracion } from '../../lib/valoraciones';
+import { Estrellas } from '../../components/Estrellas';
 
 interface ComercioConDistancia extends Comercio {
   distancia?: number;
@@ -43,6 +45,11 @@ export default function BuscarComercios() {
   const [filtro, setFiltro] = useState<FiltroType>('todos');
   const [showOrdenMenu, setShowOrdenMenu] = useState<boolean>(false);
   const [showFiltroMenu, setShowFiltroMenu] = useState<boolean>(false);
+  const [promedios, setPromedios] = useState<Record<string, PromedioValoracion>>({});
+
+  useEffect(() => {
+    void fetchPromedios().then(setPromedios);
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== 'web') {
@@ -366,11 +373,21 @@ Devolvé SOLO los números de los comercios que vendan o presten lo buscado (ej:
                 {resultados.map((comercio) => (
                   <View key={comercio.id} style={styles.comercioCard}>
                     {comercio.fotoPerfil && (
-                      <Image
-                        source={{ uri: comercio.fotoPerfil }}
-                        style={styles.comercioImagen}
-                        resizeMode="cover"
-                      />
+                      <View style={styles.imagenWrap}>
+                        <Image
+                          source={{ uri: comercio.fotoPerfil }}
+                          style={styles.comercioImagen}
+                          resizeMode="cover"
+                        />
+                        {promedios[comercio.id] && promedios[comercio.id].cantidad > 0 && (
+                          <View style={styles.estrellasOverlay}>
+                            <Estrellas valor={promedios[comercio.id].promedio} tamano={14} />
+                            <Text style={styles.estrellasTexto}>
+                              {promedios[comercio.id].promedio.toFixed(1)} ({promedios[comercio.id].cantidad})
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                     )}
                     
                     <View style={styles.comercioContent}>
@@ -576,6 +593,26 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
+  },
+  imagenWrap: {
+    position: 'relative',
+  },
+  estrellasOverlay: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  estrellasTexto: {
+    fontSize: 13,
+    fontWeight: '700' as const,
+    color: '#1a2332',
   },
   comercioImagen: {
     width: '100%',

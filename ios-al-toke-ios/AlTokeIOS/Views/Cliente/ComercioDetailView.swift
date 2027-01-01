@@ -4,8 +4,18 @@ import MapKit
 /// Detalle del comercio: información, horarios, contacto y ofertas vigentes.
 struct ComercioDetailView: View {
     let comercio: UserProfile
+    @Environment(AppState.self) private var appState
     @State private var ofertas: [Oferta] = []
+    @State private var valoraciones: [SupabaseService.Valoracion] = []
+    @State private var mostrarValorar = false
     @State private var isLoadingOfertas = true
+
+    private var promedio: Double {
+        valoraciones.isEmpty ? 0 : Double(valoraciones.reduce(0) { $0 + $1.estrellas }) / Double(valoraciones.count)
+    }
+
+    /// Solo un cliente puede valorar (no el propio comercio ni visitantes sin cuenta de cliente).
+    private var puedeValorar: Bool { appState.perfil?.esComercio == false }
 
     private var estaAbierto: Bool {
         comercio.horarios.isEmpty
@@ -17,10 +27,12 @@ struct ComercioDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 encabezado
+                valoracion
                 contacto
                 if !comercio.horarios.isEmpty {
                     horarios
                 }
+                comentariosSection
                 ofertasSection
             }
             .padding(16)
@@ -28,7 +40,17 @@ struct ComercioDetailView: View {
         .background(Color.appBackground)
         .navigationTitle(comercio.nombreMostrado)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await cargarOfertas() }
+        .task {
+            await cargarOfertas()
+            await cargarValoraciones()
+        }
+        .sheet(isPresented: $mostrarValorar) {
+            ValorarComercioSheet(
+                comercioId: comercio.id, comercioNombre: comercio.nombreMostrado,
+                clienteId: appState.perfil?.id ?? "",
+                clienteNombre: appState.perfil?.nombreMostrado ?? "Cliente"
+            ) { Task { await cargarValoraciones() } }
+        }
     }
 
     private var encabezado: some View {
@@ -220,6 +242,78 @@ struct ComercioDetailView: View {
                 }
             }
         }
+    }
+
+    private var valoracion: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                EstrellasView(valor: promedio, tamano: 20)
+                Text(valoraciones.isEmpty
+                     ? "Sin valoraciones todavía"
+                     : String(format: "%.1f · %d valoración%@", promedio, valoraciones.count, valoraciones.count == 1 ? "" : "es"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.appSecondary)
+            }
+            Spacer()
+            if puedeValorar {
+                Button { mostrarValorar = true } label: {
+                    Label("Valorar comercio", systemImage: "star.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Color.mint)
+                        .foregroundStyle(.white)
+                        .clipShape(.capsule)
+                }
+                .accessibilityLabel("Valorar comercio")
+            }
+        }
+        .padding(14)
+        .background(Color.white)
+        .clipShape(.rect(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Color.appBorder, lineWidth: 1)
+        }
+    }
+
+    @ViewBuilder private var comentariosSection: some View {
+        if !valoraciones.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Comentarios de clientes", systemImage: "text.bubble.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.appText)
+                ForEach(valoraciones) { v in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(v.clienteNombre)
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.appText)
+                            Spacer()
+                            EstrellasView(valor: Double(v.estrellas), tamano: 13)
+                        }
+                        if !v.comentario.isEmpty {
+                            Text(v.comentario)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.appSecondary)
+                        }
+                        Text(SupabaseService.fechaCorta(v.createdAt))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.appSecondary)
+                    }
+                    .padding(12)
+                    .background(Color.white)
+                    .clipShape(.rect(cornerRadius: 12))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.appBorder, lineWidth: 1)
+                    }
+                }
+            }
+        }
+    }
+
+    private func cargarValoraciones() async {
+        valoraciones = (try? await SupabaseService.fetchValoraciones(comercioId: comercio.id)) ?? []
     }
 
     private func cargarOfertas() async {

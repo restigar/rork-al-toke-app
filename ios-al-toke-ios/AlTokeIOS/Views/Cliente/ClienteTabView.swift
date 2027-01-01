@@ -32,6 +32,7 @@ struct ClienteHomeView: View {
     @State private var verRifas = false
     @State private var comercios: [UserProfile] = []
     @State private var ofertas: [Oferta] = []
+    @State private var promedios: [String: SupabaseService.PromedioValoracion] = [:]
     @State private var isLoading = true
     @State private var searchText = ""
     @State private var showVoz = false
@@ -176,7 +177,7 @@ struct ClienteHomeView: View {
                                     NavigationLink {
                                         ComercioDetailView(comercio: item.comercio)
                                     } label: {
-                                        ComercioRow(item: item)
+                                        ComercioRow(item: item, promedio: promedios[item.comercio.id])
                                     }
                                     .listRowSeparator(.hidden)
                                     .listRowBackground(Color.clear)
@@ -338,6 +339,7 @@ struct ClienteHomeView: View {
         do {
             comercios = try await SupabaseService.fetchComercios()
             ofertas = (try? await SupabaseService.fetchOfertasVigentes()) ?? []
+            promedios = await SupabaseService.fetchPromedios()
         } catch {
             mensajeError = SupabaseService.mensajeAmigable(error)
         }
@@ -355,6 +357,7 @@ struct ComercioConDistancia: Identifiable {
 /// Fila de comercio en los resultados.
 struct ComercioRow: View {
     let item: ComercioConDistancia
+    var promedio: SupabaseService.PromedioValoracion? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -375,6 +378,14 @@ struct ComercioRow: View {
                     Text([item.comercio.rubro, item.comercio.subRubro].filter { !$0.isEmpty }.joined(separator: " • "))
                         .font(.system(size: 13))
                         .foregroundStyle(.appSecondary)
+                }
+                if let promedio, promedio.cantidad > 0 {
+                    HStack(spacing: 6) {
+                        EstrellasView(valor: promedio.promedio, tamano: 13)
+                        Text(String(format: "%.1f (%d)", promedio.promedio, promedio.cantidad))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.appSecondary)
+                    }
                 }
                 HStack(spacing: 8) {
                     estadoBadge

@@ -16,6 +16,7 @@ import {
   Mail,
   Clock,
   Menu,
+  MessageSquare,
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useBusiness } from '../../context/BusinessContext';
@@ -51,6 +52,7 @@ export default function ComercioDashboard() {
     { key: 'info', titulo: 'Información', Icono: FileText, color: '#2563eb', ruta: '/comercio/informacion' },
     { key: 'horarios', titulo: 'Horarios', Icono: Clock, color: '#0284c7', ruta: '/comercio/informacion' },
     { key: 'activas', titulo: 'Ofertas Activas', Icono: List, color: '#f59e0b', ruta: '/comercio/ofertas-activas' },
+    { key: 'comentarios', titulo: 'Comentarios de clientes', Icono: MessageSquare, color: '#db2777', ruta: '/comercio/comentarios' },
     { key: 'cliente', titulo: 'Ver como Cliente', Icono: Eye, color: '#9333ea', ruta: '/cliente/perfil' },
   ];
 

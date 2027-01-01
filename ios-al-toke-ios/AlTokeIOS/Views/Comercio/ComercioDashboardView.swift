@@ -163,6 +163,11 @@ struct ComercioDashboardView: View {
             } label: {
                 tarjetaAccion(icono: "list.bullet", titulo: "Ofertas Activas", colorIcono: .accentAmber, fondoIcono: Color(hex: "#fef3c7"))
             }
+            NavigationLink {
+                ComentariosClientesView(comercioId: appState.perfil?.id ?? "")
+            } label: {
+                tarjetaAccion(icono: "message.fill", titulo: "Comentarios de clientes", colorIcono: .accentAmber, fondoIcono: Color(hex: "#fef3c7"))
+            }
             Button {
                 verComoCliente = true
             } label: {

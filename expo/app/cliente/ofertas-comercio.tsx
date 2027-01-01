@@ -15,6 +15,10 @@ import { ArrowLeft, MapPin, Navigation, Clock, MessageCircle, Store } from 'luci
 import { useBusiness } from '../../context/BusinessContext';
 import type { Comercio, Oferta } from '../../types';
 import OfertaMedia from '../../components/OfertaMedia';
+import { useAuth } from '../../context/AuthContext';
+import { fetchValoraciones, type Valoracion } from '../../lib/valoraciones';
+import { Estrellas } from '../../components/Estrellas';
+import ValorarComercioModal from '../../components/ValorarComercioModal';
 
 export default function OfertasComercio() {
   const router = useRouter();
@@ -22,10 +26,20 @@ export default function OfertasComercio() {
   const comercioId = params.id as string;
   
   const { comercios, getOfertasByComercio, recargar } = useBusiness();
+  const { user } = useAuth();
   useFocusEffect(React.useCallback(() => { recargar(); }, [recargar]));
   
   const [comercio, setComercio] = useState<Comercio | null>(null);
   const [ofertas, setOfertas] = useState<Oferta[]>([]);
+  const [valoraciones, setValoraciones] = useState<Valoracion[]>([]);
+  const [mostrarValorar, setMostrarValorar] = useState(false);
+  const recargarValoraciones = React.useCallback(() => {
+    void fetchValoraciones(comercioId).then(setValoraciones);
+  }, [comercioId]);
+
+  useEffect(() => {
+    recargarValoraciones();
+  }, [recargarValoraciones]);
 
   useEffect(() => {
     const comercioData = comercios.find(c => c.id === comercioId);
@@ -116,6 +130,9 @@ export default function OfertasComercio() {
   }
 
   const isOpen = estaAbierto();
+  const promedio = valoraciones.length
+    ? valoraciones.reduce((a, v) => a + v.estrellas, 0) / valoraciones.length
+    : 0;
 
   return (
     <View style={styles.container}>
@@ -130,11 +147,21 @@ export default function OfertasComercio() {
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.comercioInfo}>
             {comercio.fotoPerfil && (
-              <Image
-                source={{ uri: comercio.fotoPerfil }}
-                style={styles.comercioImagen}
-                resizeMode="cover"
-              />
+              <View style={styles.imagenWrap}>
+                <Image
+                  source={{ uri: comercio.fotoPerfil }}
+                  style={styles.comercioImagen}
+                  resizeMode="cover"
+                />
+                {valoraciones.length > 0 && (
+                  <View style={styles.estrellasOverlay}>
+                    <Estrellas valor={promedio} tamano={15} />
+                    <Text style={styles.estrellasTexto}>
+                      {promedio.toFixed(1)} ({valoraciones.length})
+                    </Text>
+                  </View>
+                )}
+              </View>
             )}
             
             <View style={styles.comercioHeader}>
@@ -159,6 +186,22 @@ export default function OfertasComercio() {
               </View>
             </View>
 
+            <View style={styles.valoracionRow}>
+              <View style={styles.promedioColumna}>
+                <Estrellas valor={promedio} tamano={20} />
+                <Text style={styles.promedioTexto}>
+                  {valoraciones.length > 0
+                    ? `${promedio.toFixed(1)} · ${valoraciones.length} valoración${valoraciones.length === 1 ? '' : 'es'}`
+                    : 'Sin valoraciones todavía'}
+                </Text>
+              </View>
+              {user?.type === 'cliente' && (
+                <TouchableOpacity style={styles.valorarButton} onPress={() => setMostrarValorar(true)}>
+                  <Text style={styles.valorarButtonText}>Valorar comercio</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
             <View style={styles.accionesRow}>
               <TouchableOpacity 
                 style={styles.accionButton}
@@ -179,6 +222,24 @@ export default function OfertasComercio() {
               )}
             </View>
           </View>
+
+          {valoraciones.length > 0 && (
+            <View style={styles.comentariosSection}>
+              <Text style={styles.comentariosTitulo}>Comentarios de clientes</Text>
+              {valoraciones.map((v) => (
+                <View key={v.id} style={styles.comentarioCard}>
+                  <View style={styles.comentarioEncabezado}>
+                    <Text style={styles.comentarioNombre}>{v.clienteNombre}</Text>
+                    <Estrellas valor={v.estrellas} tamano={14} />
+                  </View>
+                  {!!v.comentario && <Text style={styles.comentarioTexto}>{v.comentario}</Text>}
+                  <Text style={styles.comentarioFecha}>
+                    {new Date(v.createdAt).toLocaleDateString()}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
 
           <View style={styles.ofertasSection}>
             <View style={styles.ofertasHeader}>
@@ -223,6 +284,18 @@ export default function OfertasComercio() {
             )}
           </View>
         </ScrollView>
+
+        {user?.type === 'cliente' && (
+          <ValorarComercioModal
+            visible={mostrarValorar}
+            onClose={() => setMostrarValorar(false)}
+            comercioId={comercio.id}
+            comercioNombre={comercio.nombre}
+            clienteId={user.id}
+            clienteNombre={user.name ?? 'Cliente'}
+            onGuardada={recargarValoraciones}
+          />
+        )}
       </SafeAreaView>
     </View>
   );
@@ -261,6 +334,60 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     marginBottom: 16,
   },
+  imagenWrap: {
+    position: 'relative',
+  },
+  estrellasOverlay: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  estrellasTexto: {
+    fontSize: 13,
+    fontWeight: '700' as const,
+    color: '#1a2332',
+  },
+  valoracionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+  },
+  promedioColumna: { gap: 4 },
+  promedioTexto: { fontSize: 13, color: '#6b7280', fontWeight: '600' as const },
+  valorarButton: {
+    backgroundColor: '#9dd9c1',
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+  },
+  valorarButtonText: { color: '#fff', fontSize: 15, fontWeight: 'bold' as const },
+  comentariosSection: { padding: 16, paddingTop: 0, gap: 10 },
+  comentariosTitulo: { fontSize: 18, fontWeight: 'bold' as const, color: '#111', marginBottom: 4 },
+  comentarioCard: {
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 14,
+    gap: 6,
+  },
+  comentarioEncabezado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  comentarioNombre: { fontSize: 15, fontWeight: '700' as const, color: '#1a2332', flex: 1 },
+  comentarioTexto: { fontSize: 14, color: '#374151', lineHeight: 19 },
+  comentarioFecha: { fontSize: 12, color: '#9ca3af' },
   comercioImagen: {
     width: '100%',
     height: 250,
