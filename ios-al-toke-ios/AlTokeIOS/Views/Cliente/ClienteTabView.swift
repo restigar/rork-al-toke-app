@@ -77,7 +77,10 @@ struct ClienteHomeView: View {
         let opciones: [String]
         if modoActual == .ofertas {
             ids = ofertas.map(\.id)
-            opciones = ofertas.map { "\($0.titulo) - \($0.descripcion) (Comercio: \($0.comercioNombre))" }
+            opciones = ofertas.map { oferta in
+                let comercio = comercios.first { $0.id == oferta.comercioId }
+                return "\(oferta.titulo) - \(oferta.descripcion) (Comercio: \(oferta.comercioNombre) - \(comercio?.rubro ?? "") \(comercio?.subRubro ?? ""))"
+            }
         } else {
             ids = comercios.map(\.id)
             opciones = comercios.map { "\($0.nombreMostrado) - \($0.rubro) \($0.subRubro)" }
@@ -439,6 +442,9 @@ struct ComercioRow: View {
     var promedio: SupabaseService.PromedioValoracion? = nil
     var puedeValorar: Bool = false
     var onValorar: (() -> Void)? = nil
+    @State private var expandido = false
+    @State private var cargandoComentarios = false
+    @State private var comentarios: [SupabaseService.Valoracion]? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -487,6 +493,21 @@ struct ComercioRow: View {
                             .foregroundStyle(.appSecondary)
                     }
                 }
+                Button { Task { await alternarComentarios() } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "text.bubble.fill")
+                        Text("Comentarios de clientes\((promedio?.cantidad ?? 0) > 0 ? " (\(promedio?.cantidad ?? 0))" : "")")
+                        Spacer()
+                        Image(systemName: expandido ? "chevron.up" : "chevron.down")
+                    }
+                    .font(.system(size: 13, weight: .bold))
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Color.mint.opacity(0.18))
+                    .foregroundStyle(.brand)
+                    .clipShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                if expandido { comentariosPanel }
             }
             Spacer()
         }
@@ -497,6 +518,54 @@ struct ComercioRow: View {
             RoundedRectangle(cornerRadius: 14)
                 .stroke(Color.appBorder, lineWidth: 1)
         }
+    }
+
+    @ViewBuilder private var comentariosPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if cargandoComentarios {
+                ProgressView()
+            } else if (comentarios ?? []).isEmpty {
+                Text("Todavía no hay comentarios de clientes.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.appSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Color(hex: "#f9fafb"))
+                    .clipShape(.rect(cornerRadius: 10))
+            } else {
+                ForEach(comentarios ?? []) { v in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(v.clienteNombre)
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.appText)
+                            Spacer()
+                            EstrellasView(valor: Double(v.estrellas), tamano: 13)
+                        }
+                        if !v.comentario.isEmpty {
+                            Text(v.comentario)
+                                .font(.system(size: 13))
+                                .foregroundStyle(.appSecondary)
+                        }
+                        DenunciarButton(valoracion: v)
+                        Text(SupabaseService.fechaCorta(v.createdAt))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.appSecondary)
+                    }
+                    .padding(12)
+                    .background(Color(hex: "#f9fafb"))
+                    .clipShape(.rect(cornerRadius: 10))
+                }
+            }
+        }
+    }
+
+    private func alternarComentarios() async {
+        expandido.toggle()
+        guard expandido, comentarios == nil else { return }
+        cargandoComentarios = true
+        comentarios = (try? await SupabaseService.fetchValoraciones(comercioId: item.comercio.id)) ?? []
+        cargandoComentarios = false
     }
 
     @ViewBuilder private var avatar: some View {

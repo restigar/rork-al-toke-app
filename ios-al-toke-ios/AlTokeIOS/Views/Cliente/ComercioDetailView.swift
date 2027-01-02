@@ -32,7 +32,6 @@ struct ComercioDetailView: View {
                 if !comercio.horarios.isEmpty {
                     horarios
                 }
-                comentariosSection
                 ofertasSection
             }
             .padding(16)
@@ -273,43 +272,6 @@ struct ComercioDetailView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 14)
                 .stroke(Color.appBorder, lineWidth: 1)
-        }
-    }
-
-    @ViewBuilder private var comentariosSection: some View {
-        if !valoraciones.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Comentarios de clientes", systemImage: "text.bubble.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.appText)
-                ForEach(valoraciones) { v in
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            Text(v.clienteNombre)
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.appText)
-                            Spacer()
-                            EstrellasView(valor: Double(v.estrellas), tamano: 13)
-                        }
-                        if !v.comentario.isEmpty {
-                            Text(v.comentario)
-                                .font(.system(size: 13))
-                                .foregroundStyle(.appSecondary)
-                        }
-                        DenunciarButton(valoracion: v)
-                        Text(SupabaseService.fechaCorta(v.createdAt))
-                            .font(.system(size: 11))
-                            .foregroundStyle(.appSecondary)
-                    }
-                    .padding(12)
-                    .background(Color.white)
-                    .clipShape(.rect(cornerRadius: 12))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.appBorder, lineWidth: 1)
-                    }
-                }
-            }
         }
     }
 

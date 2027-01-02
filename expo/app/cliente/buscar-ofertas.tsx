@@ -224,9 +224,13 @@ export default function BuscarOfertas() {
         const prompt = `Búsqueda del usuario: "${searchQuery}"
 
 Ofertas disponibles:
-${ofertasActivas.map((o, i) => `${i + 1}. ${o.titulo} - ${o.descripcion} (Comercio: ${o.comercioNombre})`).join('\n')}
+${ofertasActivas.map((o, i) => { const c = comercios.find(x => x.id === o.comercioId); return `${i + 1}. ${o.titulo} - ${o.descripcion} (Comercio: ${o.comercioNombre} - ${c?.rubro ?? ''} ${c?.subRubro ?? ''})`; }).join('\n')}
 
-Devolvé SOLO los números de las ofertas cuyo producto o servicio coincida con la búsqueda, separados por comas, o "ninguna". No incluyas ofertas de otra cosa.`;
+Interpretá la búsqueda como una persona:
+1. Corregí errores ortográficos o de tipeo (ej: "pamadaria" es "panadería").
+2. Entendé sinónimos y apodos (ej: "coca", "coke" o "gaseosa").
+3. Si busca un producto o servicio, elegí las ofertas de comercios que razonablemente lo vendan o presten, aunque la palabra no aparezca literal (ej: gaseosa -> ofertas de kioscos, supermercados y almacenes; remedio -> ofertas de farmacias; pan o medialunas -> ofertas de panaderías).
+Incluí TODAS las ofertas relacionadas. Devolvé SOLO los números de esas ofertas, separados por comas, o "ninguna".`;
         const respuesta = await generateText(prompt);
         const indices = respuesta.toLowerCase().includes('ninguna')
           ? []

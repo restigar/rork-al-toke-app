@@ -15,7 +15,11 @@ enum BusquedaIAService {
         Opciones disponibles:
         \(lista)
 
-        Incluí TODAS las opciones relacionadas. Devolvé SOLO los números de las opciones que coincidan con lo buscado (ej: "pan" incluye panaderías), separados por comas, o "ninguno".
+        Interpretá la búsqueda como una persona:
+        1. Corregí errores ortográficos o de tipeo (ej: "pamadaria" es "panadería").
+        2. Entendé sinónimos y apodos (ej: "coca", "coke" o "gaseosa").
+        3. Si busca un producto o servicio, elegí las opciones que razonablemente lo vendan o presten, aunque la palabra no aparezca literal (ej: gaseosa -> kioscos, supermercados y almacenes; remedio -> farmacias; pan o medialunas -> panaderías).
+        Incluí TODAS las opciones relacionadas. Devolvé SOLO los números de las opciones relacionadas, separados por comas, o "ninguno".
         """
         let cuerpo: [String: Any] = ["model": "openai/gpt-6.1-sol-fast", "messages": [["role": "user", "content": prompt]]]
         var req = URLRequest(url: url)

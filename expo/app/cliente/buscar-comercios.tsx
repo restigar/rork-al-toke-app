@@ -162,7 +162,11 @@ export default function BuscarComercios() {
 Comercios disponibles:
 ${comercios.map((c, i) => `${i + 1}. ${c.nombre} - ${c.rubro} (${c.subRubro || ''}) Productos: ${productos(c.id)}`).join('\n')}
 
-Devolvé SOLO los números de los comercios que vendan o presten lo buscado (ej: "pan" incluye panaderías), separados por comas, o "ninguno".`;
+Interpretá la búsqueda como una persona:
+1. Corregí errores ortográficos o de tipeo (ej: "pamadaria" es "panadería").
+2. Entendé sinónimos y apodos (ej: "coca", "coke" o "gaseosa").
+3. Si busca un producto o servicio, elegí los comercios que razonablemente lo vendan o presten, aunque la palabra no aparezca literal (ej: gaseosa -> kioscos, supermercados y almacenes; remedio -> farmacias; pan o medialunas -> panaderías).
+Incluí TODAS las opciones relacionadas. Devolvé SOLO los números de los comercios relacionados, separados por comas, o "ninguno".`;
         try {
           const respuesta = await generateText(prompt);
           const indices = respuesta.toLowerCase().includes('ninguno')
