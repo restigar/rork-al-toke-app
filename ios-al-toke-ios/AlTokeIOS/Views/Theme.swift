@@ -162,7 +162,7 @@ struct TermsCheckbox: View {
                     NavigationLink {
                         TerminosView()
                     } label: {
-                        Text("Términos y Condiciones")
+                        Text(Idioma.t("Términos y Condiciones", "Terms and Conditions", "Termos e Condições", "Conditions générales"))
                             .foregroundStyle(.brand)
                             .underline()
                     }
@@ -171,7 +171,7 @@ struct TermsCheckbox: View {
                     NavigationLink {
                         PoliticaView()
                     } label: {
-                        Text("Política de Privacidad")
+                        Text(Idioma.t("Política de Privacidad", "Privacy Policy", "Política de Privacidade", "Politique de confidentialité"))
                             .foregroundStyle(.brand)
                             .underline()
                     }

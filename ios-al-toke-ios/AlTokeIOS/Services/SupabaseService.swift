@@ -282,7 +282,7 @@ enum SupabaseService {
               valor["forceUpdate"] as? Bool == true,
               let minima = valor["minVersion"] as? String,
               actual.compare(minima, options: .numeric) == .orderedAscending else { return nil }
-        let mensaje = (valor["updateMessage"] as? [String: Any])?["es"] as? String
+        let mensaje = (valor["updateMessage"] as? [String: Any])?[Idioma.actual] as? String
         let tienda = (valor["storeUrls"] as? [String: Any])?["ios"] as? String
         return ConfigVersion(minima: minima, mensaje: mensaje ?? "Actualizá la app para seguir usándola.", tienda: tienda ?? "")
     }

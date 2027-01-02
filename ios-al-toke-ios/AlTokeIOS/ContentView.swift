@@ -39,14 +39,14 @@ struct ContentView: View {
                 Image(systemName: "exclamationmark.circle.fill")
                     .font(.system(size: 60))
                     .foregroundStyle(.mint)
-                Text("Actualización requerida")
+                Text(Idioma.t("Actualización requerida", "Update required", "Atualização necessária", "Mise à jour requise"))
                     .font(.title2.bold())
                 Text(config.mensaje)
                     .multilineTextAlignment(.center)
                 Text("Versión actual: \(versionActual) · Requerida: \(config.minima)")
                     .font(.footnote)
                 if let url = URL(string: config.tienda) {
-                    Button("Actualizar ahora") { openURL(url) }
+                    Button(Idioma.t("Actualizar ahora", "Update now", "Atualizar agora", "Mettre à jour")) { openURL(url) }
                         .buttonStyle(.borderedProminent)
                         .tint(.mint)
                 }

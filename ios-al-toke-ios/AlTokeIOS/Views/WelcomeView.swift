@@ -56,7 +56,7 @@ struct WelcomeView: View {
                             Circle().fill(Color(hex: "#8fb4ea")).opacity(0.75)
                                 .frame(width: 36, height: 36)
                                 .overlay { Circle().stroke(Color.white.opacity(0.8), lineWidth: 2) }
-                            if p.simbolo.count > 1 {
+                            if p.simbolo.unicodeScalars.first?.isASCII == false {
                                 Text(p.simbolo).font(.system(size: 16))
                             } else {
                                 Image(systemName: p.simbolo).font(.system(size: 15)).foregroundStyle(.white)
@@ -221,14 +221,14 @@ struct LoginSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     if BiometriaService.activada {
                         Button { Task { await entrarConBiometria() } } label: {
-                            Label("Entrar con \(BiometriaService.nombre)", systemImage: "faceid")
+                            Label("\(Idioma.t("Entrar con", "Sign in with", "Entrar com", "Se connecter avec")) \(BiometriaService.nombre)", systemImage: "faceid")
                                 .font(.system(size: 16, weight: .semibold))
                                 .frame(maxWidth: .infinity).frame(height: 50)
                                 .background(Color.brand.opacity(0.1), in: .rect(cornerRadius: 12))
                                 .foregroundStyle(.brand)
                         }
                     }
-                    FieldLabel(text: "Email")
+                    FieldLabel(text: Idioma.t("Email", "Email", "E-mail", "E-mail"))
                     TextField("tu@email.com", text: $email)
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
@@ -236,7 +236,7 @@ struct LoginSheet: View {
                         .autocorrectionDisabled()
                         .styledField()
 
-                    FieldLabel(text: "Contraseña")
+                    FieldLabel(text: Idioma.t("Contraseña", "Password", "Senha", "Mot de passe"))
                     SecurePasswordField(placeholder: "••••••••", text: $password)
 
                     if let mensajeError {
@@ -245,11 +245,11 @@ struct LoginSheet: View {
                             .foregroundStyle(.red)
                     }
 
-                    BrandButton(title: "Iniciar sesión", isLoading: isLoading) {
+                    BrandButton(title: Idioma.t("Iniciar sesión", "Sign in", "Entrar", "Se connecter"), isLoading: isLoading) {
                         Task { await iniciarSesion() }
                     }
 
-                    Button("¿Olvidaste tu contraseña?") {
+                    Button(Idioma.t("¿Olvidaste tu contraseña?", "Forgot your password?", "Esqueceu a senha?", "Mot de passe oublié ?")) {
                         recuperando = true
                     }
                     .font(.system(size: 14))
@@ -265,7 +265,7 @@ struct LoginSheet: View {
             .sheet(isPresented: $confirmando) {
                 ConfirmarCorreoView(email: email, reenviarAlAbrir: true) { dismiss() }
             }
-            .navigationTitle("Iniciar sesión")
+            .navigationTitle(Idioma.t("Iniciar sesión", "Sign in", "Entrar", "Se connecter"))
             .navigationBarTitleDisplayMode(.inline)
             .alert("¿Activar \(BiometriaService.nombre)?", isPresented: $ofrecerBiometria) {
                 Button("Activar") { BiometriaService.activar(email: email, password: password); dismiss() }
@@ -275,7 +275,7 @@ struct LoginSheet: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar") { dismiss() }
+                    Button(Idioma.t("Cerrar", "Close", "Fechar", "Fermer")) { dismiss() }
                 }
             }
         }

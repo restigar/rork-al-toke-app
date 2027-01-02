@@ -39,6 +39,9 @@ struct ClienteHomeView: View {
     @State private var showVoz = false
     @State private var filtro = 0 // 0 todos, 1 abiertos, 2 farmacias
     @State private var porRelevancia = false
+    @State private var ordenOfertas = 0 // 0 relevancia, 1 distancia, 2 menor precio
+    @State private var idsIA: Set<String> = []
+    @State private var buscandoIA = false
     @State private var showMapa = false
     @State private var mensajeError: String?
 
@@ -49,7 +52,39 @@ struct ClienteHomeView: View {
     /// Ofertas vigentes que coinciden con la búsqueda (solo en modo Ofertas).
     private var ofertasCoincidentes: [Oferta] {
         guard !consulta.isEmpty, modo == .ofertas else { return [] }
-        return ofertas.filter { Busqueda.coincide("\($0.titulo) \($0.descripcion) \($0.comercioNombre)", consulta) }
+        let lista = ofertas.filter {
+            idsIA.contains($0.id) || Busqueda.coincide("\($0.titulo) \($0.descripcion) \($0.comercioNombre)", consulta)
+        }
+        switch ordenOfertas {
+        case 1: return lista.sorted { distanciaOferta($0) < distanciaOferta($1) }
+        case 2: return lista.sorted { $0.precio < $1.precio }
+        default: return lista
+        }
+    }
+
+    private func distanciaOferta(_ oferta: Oferta) -> Double {
+        comercios.first { $0.id == oferta.comercioId }.flatMap { distanciaPara($0) } ?? .greatestFiniteMagnitude
+    }
+
+    /// Solo consulta a la IA si no hay coincidencias directas.
+    private func buscarConIA() async {
+        let texto = consulta, modoActual = modo
+        guard !texto.isEmpty, idsIA.isEmpty,
+              modoActual == .ofertas ? ofertasCoincidentes.isEmpty : resultados.isEmpty else { return }
+        buscandoIA = true
+        defer { buscandoIA = false }
+        let ids: [String]
+        let opciones: [String]
+        if modoActual == .ofertas {
+            ids = ofertas.map(\.id)
+            opciones = ofertas.map { "\($0.titulo) - \($0.descripcion) (Comercio: \($0.comercioNombre))" }
+        } else {
+            ids = comercios.map(\.id)
+            opciones = comercios.map { "\($0.nombreMostrado) - \($0.rubro) \($0.subRubro)" }
+        }
+        let indices = await BusquedaIAService.relacionados(consulta: texto, opciones: opciones)
+        guard texto == consulta, modoActual == modo else { return }
+        idsIA = Set(indices.map { ids[$0] })
     }
 
     /// Comercios filtrados y ordenados por distancia si hay ubicación.
@@ -66,7 +101,7 @@ struct ClienteHomeView: View {
             // Comercios por nombre, rubro o por los productos de sus ofertas.
             let conProducto = Set(ofertas.filter { Busqueda.coincide("\($0.titulo) \($0.descripcion)", consulta) }.map(\.comercioId))
             lista = lista.filter {
-                Busqueda.coincide("\($0.comercio.nombreMostrado) \($0.comercio.rubro) \($0.comercio.subRubro)", consulta)
+                idsIA.contains($0.comercio.id) || Busqueda.coincide("\($0.comercio.nombreMostrado) \($0.comercio.rubro) \($0.comercio.subRubro)", consulta)
                     || conProducto.contains($0.comercio.id)
             }
         }
@@ -101,7 +136,18 @@ struct ClienteHomeView: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
-                if consulta.isEmpty || modo == .comercios { filtroChips }
+                if consulta.isEmpty || modo == .comercios {
+                    filtroChips
+                } else {
+                    Picker("Ordenar", selection: $ordenOfertas) {
+                        Text("Relevancia").tag(0)
+                        Text("Distancia").tag(1)
+                        Text("Menor precio").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                }
                 if isLoading {
                     Spacer()
                     ProgressView("Cargando comercios...")
@@ -120,6 +166,10 @@ struct ClienteHomeView: View {
                             .buttonStyle(.borderedProminent)
                     }
                     .padding(32)
+                    Spacer()
+                } else if buscandoIA {
+                    Spacer()
+                    ProgressView("Buscando resultados relacionados...")
                     Spacer()
                 } else if !consulta.isEmpty && resultados.isEmpty && ofertasCoincidentes.isEmpty {
                     Spacer()
@@ -238,9 +288,18 @@ struct ClienteHomeView: View {
                 ComerciosMapaView(comercios: resultados.map(\.comercio))
             }
             .sheet(isPresented: $showVoz) {
-                VozBusquedaSheet { searchText = $0 }
+                VozBusquedaSheet { texto in
+                    searchText = texto
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(700))
+                        await buscarConIA()
+                    }
+                }
             }
             .searchable(text: $searchText, prompt: modo == .ofertas ? "Buscar ofertas..." : "Buscar comercios o productos...")
+            .onSubmit(of: .search) { Task { await buscarConIA() } }
+            .onChange(of: searchText) { idsIA = [] }
+            .onChange(of: modo) { idsIA = [] }
             .navigationDestination(isPresented: $verRifas) { VerRifasView() }
             .sheet(isPresented: $showCargarOferta) { NavigationStack { CargarOfertaDiaView() } }
             .sheet(isPresented: $showCargarRifa) { NavigationStack { CargarRifaView() } }
