@@ -13,6 +13,7 @@ final class VozService: NSObject {
 
     /// Pide permiso y empieza a grabar. Devuelve false si no hay permiso.
     func iniciar() async -> Bool {
+        guard await ConsentimientoIA.permitir() else { return false }
         let permitido = await AVAudioApplication.requestRecordPermission()
         guard permitido else { return false }
         do {
@@ -124,7 +125,7 @@ struct VozBusquedaSheet: View {
             try? await Task.sleep(for: .seconds(15))
             if voz.grabando { await alternar() }
         } else {
-            estado = "Permití el micrófono en Ajustes para buscar con tu voz."
+            estado = "Para buscar con tu voz, permití la inteligencia artificial y el micrófono."
         }
     }
 

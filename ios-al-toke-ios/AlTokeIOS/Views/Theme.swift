@@ -280,5 +280,12 @@ struct TerminosView: View {
 struct PoliticaView: View {
     var body: some View {
         LegalDocumentScreen(title: "Política de Privacidad", bloques: TextosLegales.politica)
+            .safeAreaInset(edge: .bottom) {
+                Button("Retirar permiso de inteligencia artificial") { ConsentimientoIA.retirar() }
+                    .font(.footnote)
+                    .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .background(.bar)
+            }
     }
 }

@@ -213,6 +213,7 @@ struct LoginSheet: View {
     @State private var mensajeError: String?
     @State private var ofrecerBiometria = false
     @State private var confirmando = false
+    @State private var recuperando = false
 
     var body: some View {
         NavigationStack {
@@ -249,7 +250,7 @@ struct LoginSheet: View {
                     }
 
                     Button("¿Olvidaste tu contraseña?") {
-                        Task { await recuperarContrasena() }
+                        recuperando = true
                     }
                     .font(.system(size: 14))
                     .foregroundStyle(.brand)
@@ -258,6 +259,9 @@ struct LoginSheet: View {
                 .padding(20)
             }
             .background(Color.white)
+            .sheet(isPresented: $recuperando) {
+                RecuperarContrasenaView(email: email)
+            }
             .sheet(isPresented: $confirmando) {
                 ConfirmarCorreoView(email: email, reenviarAlAbrir: true) { dismiss() }
             }
@@ -314,18 +318,5 @@ struct LoginSheet: View {
             mensajeError = "Tu contraseña cambió. Iniciá sesión con tu email y contraseña."
         }
         isLoading = false
-    }
-
-    private func recuperarContrasena() async {
-        guard !email.isEmpty else {
-            mensajeError = "Ingresá tu email para recuperar la contraseña."
-            return
-        }
-        do {
-            try await SupabaseService.resetPassword(email: email)
-            mensajeError = nil
-        } catch {
-            mensajeError = SupabaseService.mensajeAmigable(error)
-        }
     }
 }

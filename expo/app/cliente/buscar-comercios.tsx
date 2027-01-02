@@ -15,7 +15,7 @@ import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, MessageCircle, Map as MapIcon, Star } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
-import { generateText } from '@rork-ai/toolkit-sdk';
+import { generateText } from '../../lib/ia';
 import type { Comercio } from '../../types';
 import { coincide } from '../../lib/busqueda';
 import { fetchPromedios, type PromedioValoracion } from '../../lib/valoraciones';

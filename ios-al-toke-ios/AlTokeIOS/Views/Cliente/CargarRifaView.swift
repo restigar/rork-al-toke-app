@@ -214,7 +214,7 @@ struct CargarRifaView: View {
             imagen = elegida
         } else {
             self.item = nil
-            mensajeError = "Contenido no permitido. La imagen contiene contenido inapropiado. Elegí una imagen diferente."
+            mensajeError = "Contenido no permitido. La imagen tiene contenido inapropiado o no permitiste revisarla. Elegí una imagen diferente."
         }
     }
 

@@ -15,6 +15,7 @@ enum ModeracionService {
     """
 
     static func esApropiada(imagen: UIImage) async -> Bool {
+        guard await ConsentimientoIA.permitir() else { return false }
         let base = Config.EXPO_PUBLIC_TOOLKIT_URL
         let key = Config.EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY
         guard !base.isEmpty, let data = imagen.jpegData(compressionQuality: 0.6) else { return true }

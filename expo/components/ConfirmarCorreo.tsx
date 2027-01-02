@@ -49,12 +49,15 @@ export default function ConfirmarCorreo({ email, reenviarAlAbrir, opcional, onCo
 
   useEffect(() => {
     if (!email) return;
-    setCodigo('');
-    setError('');
-    setAviso('');
-    reiniciarReloj();
-    if (reenviarAlAbrir) void reenviar(email);
-    else void registrarEnvio(email);
+    const inicio = setTimeout(() => {
+      setCodigo('');
+      setError('');
+      setAviso('');
+      reiniciarReloj();
+      if (reenviarAlAbrir) void reenviar(email);
+      else void registrarEnvio(email);
+    }, 0);
+    return () => clearTimeout(inicio);
   }, [email, reenviarAlAbrir]);
 
   useEffect(() => {

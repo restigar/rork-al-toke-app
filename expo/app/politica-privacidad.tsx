@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { Alert, StyleSheet, View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { retirarPermisoIA } from '../lib/ia';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
@@ -207,6 +208,15 @@ export default function PoliticaPrivacidad() {
         <Text style={styles.paragraph}>
           Esta Política de Privacidad se rige por la Ley de Protección de Datos Personales Nº 25.326 de la 
           República Argentina y las regulaciones aplicables de la Agencia de Acceso a la Información Pública.
+        </Text>
+
+        <Text
+          style={styles.paragraph}
+          onPress={() => {
+            void retirarPermisoIA().then(() => Alert.alert('Listo', 'Te vamos a volver a pedir permiso antes de usar la inteligencia artificial.'));
+          }}
+        >
+          Retirar mi permiso para funciones con inteligencia artificial
         </Text>
 
         <View style={styles.footer}>

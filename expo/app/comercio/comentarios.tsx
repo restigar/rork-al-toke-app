@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { MessageSquare } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
 import { fetchValoraciones, type Valoracion } from '../../lib/valoraciones';
+import { denunciarValoracion } from '../../lib/denunciar';
 import { Estrellas } from '../../components/Estrellas';
 
 /** Pantalla del comercio: promedio y todos los comentarios de sus clientes. */
@@ -59,6 +60,7 @@ export default function ComentariosClientes() {
                 </View>
                 {!!v.comentario && <Text style={styles.comentario}>{v.comentario}</Text>}
                 <Text style={styles.fecha}>{new Date(v.createdAt).toLocaleDateString()}</Text>
+                <Text style={styles.fecha} onPress={() => denunciarValoracion(v)}>Denunciar comentario</Text>
               </View>
             ))}
           </>

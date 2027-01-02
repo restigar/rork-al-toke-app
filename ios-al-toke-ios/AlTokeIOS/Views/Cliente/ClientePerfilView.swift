@@ -314,7 +314,7 @@ struct EditarPerfilView: View {
                     if await ModeracionService.esApropiada(imagen: elegida) {
                         imagenNueva = elegida
                     } else {
-                        mensajeError = "Contenido no permitido. La imagen contiene contenido inapropiado y no puede ser utilizada. Elegí una imagen diferente."
+                        mensajeError = "Contenido no permitido. La imagen tiene contenido inapropiado o no permitiste revisarla y no puede ser utilizada. Elegí una imagen diferente."
                     }
                 }
             }

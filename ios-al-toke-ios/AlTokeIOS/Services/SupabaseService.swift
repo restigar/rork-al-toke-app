@@ -293,6 +293,21 @@ enum SupabaseService {
         guard (200..<300).contains(status) else { throw errorDe(data, status) }
     }
 
+    /// Canjea el código de recuperación por un token temporal, sin iniciar sesión en la app.
+    static func tokenRecuperacion(email: String, codigo: String) async throws -> String {
+        let body = try JSONSerialization.data(withJSONObject: ["type": "recovery", "email": email, "token": codigo])
+        let (data, status) = try await request(path: "/auth/v1/verify", method: "POST", body: body, autenticado: false)
+        guard status == 200, let token = (json(data) as? [String: Any])?["access_token"] as? String else { throw errorDe(data, status) }
+        return token
+    }
+
+    static func guardarClave(_ clave: String, token: String) async throws {
+        let body = try JSONSerialization.data(withJSONObject: ["password": clave])
+        let (data, status) = try await request(path: "/auth/v1/user", method: "PUT", body: body,
+                                               extra: ["Authorization": "Bearer \(token)"], autenticado: false)
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
     /// Elimina el usuario en el servidor (perfil y datos en cascada) y cierra la sesión.
     static func deleteAccount() async throws {
         let (data, status) = try await request(path: "/rest/v1/rpc/eliminar_mi_cuenta", method: "POST", body: Data("{}".utf8))

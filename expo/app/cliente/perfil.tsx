@@ -28,7 +28,7 @@ import {
 } from 'expo-audio';
 import { useAuth } from '../../context/AuthContext';
 import { useBusiness } from '../../context/BusinessContext';
-import { generateText } from '@rork-ai/toolkit-sdk';
+import { generateText, permitirIA } from '../../lib/ia';
 import type { Comercio, Oferta } from '../../types';
 import OfertaMedia, { esVideo } from '../../components/OfertaMedia';
 import * as Location from 'expo-location';
@@ -412,6 +412,7 @@ export default function ClientePerfil() {
   ).current;
 
   const transcribeAudio = async (uri: string) => {
+    if (!(await permitirIA())) return;
     try {
       setIsSearching(true);
 

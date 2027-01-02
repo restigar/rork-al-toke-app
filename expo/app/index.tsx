@@ -21,6 +21,7 @@ import { trpc } from '@/lib/trpc';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { signIn, signInWithGoogle, signInWithApple } from '../lib/supabase-auth';
 import ConfirmarCorreo from '../components/ConfirmarCorreo';
+import RecuperarContrasena from '../components/RecuperarContrasena';
 import { getPerfil } from '../lib/supabase-db';
 import type { Cliente, Comercio } from '../types';
 import { useTranslation } from 'react-i18next';
@@ -50,6 +51,7 @@ export default function LandingPage() {
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const { t } = useTranslation();
+  const [recuperando, setRecuperando] = useState(false);
 
   const adminLoginMutation = trpc.admin.auth.login.useMutation();
 
@@ -427,6 +429,10 @@ export default function LandingPage() {
                   )}
                 </TouchableOpacity>
               </View>
+              <TouchableOpacity onPress={() => setRecuperando(true)}>
+                <Text style={{ color: '#1a2332', textAlign: 'right', paddingVertical: 10 }}>¿Olvidaste tu contraseña?</Text>
+              </TouchableOpacity>
+              {recuperando && <RecuperarContrasena emailInicial={email} onCerrar={() => setRecuperando(false)} />}
 
               <TouchableOpacity style={styles.submitButton} onPress={handleLogin}>
                 <Text style={styles.submitButtonText}>{t('enter')}</Text>

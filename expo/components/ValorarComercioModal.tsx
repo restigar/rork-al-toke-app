@@ -41,10 +41,10 @@ export default function ValorarComercioModal({
 
   useEffect(() => {
     if (!visible) return;
-    setError(null);
     let activo = true;
     void fetchMiValoracion(comercioId, clienteId).then((mia) => {
       if (!activo) return;
+      setError(null);
       setEstrellas(mia?.estrellas ?? 0);
       setComentario(mia?.comentario ?? '');
     });

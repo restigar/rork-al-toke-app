@@ -1,3 +1,4 @@
+import { permitirIA } from './ia';
 /**
  * Moderación de imágenes vía Toolkit V2 (Rork proxy → Vercel AI Gateway).
  * Reemplaza el `generateObject` de @rork-ai/toolkit-sdk (deprecado).
@@ -67,6 +68,9 @@ interface RespuestaChat {
 export async function moderateImageContent(
   imageUri: string
 ): Promise<ModerationResult> {
+  if (!(await permitirIA())) {
+    return { isAppropriate: false, reason: 'Para publicar fotos necesitamos revisarlas con inteligencia artificial.' };
+  }
   try {
     console.log('🔍 Moderando contenido de imagen...');
 

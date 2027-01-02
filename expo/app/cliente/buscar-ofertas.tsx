@@ -14,7 +14,7 @@ import { useFocusEffect, useRouter, useLocalSearchParams, Href } from 'expo-rout
 import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, CalendarDays, MessageCircle } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
-import { generateText } from '@rork-ai/toolkit-sdk';
+import { generateText } from '../../lib/ia';
 import type { Oferta, Comercio } from '../../types';
 import OfertaMedia from '../../components/OfertaMedia';
 import { coincide } from '../../lib/busqueda';
