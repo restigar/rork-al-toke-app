@@ -296,6 +296,7 @@ struct ComercioDetailView: View {
                                 .font(.system(size: 13))
                                 .foregroundStyle(.appSecondary)
                         }
+                        DenunciarButton(valoracion: v)
                         Text(SupabaseService.fechaCorta(v.createdAt))
                             .font(.system(size: 11))
                             .foregroundStyle(.appSecondary)

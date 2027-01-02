@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import {
+import { Platform,
   StyleSheet,
   View,
   Text,
@@ -444,6 +444,8 @@ export default function LandingPage() {
                 </TouchableOpacity>
               )}
 
+              {Platform.OS === 'web' && (
+              <>
               <View style={styles.divider}>
                 <View style={styles.dividerLine} />
                 <Text style={styles.dividerText}>{t('or')}</Text>
@@ -470,6 +472,8 @@ export default function LandingPage() {
                   />
                 </TouchableOpacity>
               </View>
+              </>
+              )}
             </ScrollView>
           </View>
         </View>

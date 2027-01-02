@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowLeft, Eye, EyeOff, Trash2, Mail, Fingerprint, Camera, User, X } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
+import { supabase } from '../../lib/supabase';
 import { moderateImageContent } from '../../lib/content-moderation';
 import { subirFotoPerfil } from '../../lib/supabase-uploads';
 import { cambiarEmail } from '../../lib/supabase-auth';
@@ -52,31 +53,23 @@ export default function EditarPerfilCliente() {
       return;
     }
 
-    Alert.alert('Éxito', 'Contraseña cambiada correctamente');
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-  };
-
-  const handleRecoverPassword = () => {
-    if (!user?.email) {
-      Alert.alert('Error', 'No hay email asociado');
-      return;
-    }
-
-    Alert.alert(
-      'Recuperar Contraseña',
-      `Se enviará un enlace de recuperación a ${user.email}`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Enviar',
-          onPress: () => {
-            Alert.alert('Éxito', 'Se ha enviado un enlace de recuperación a tu correo');
-          },
-        },
-      ]
-    );
+    void (async () => {
+      const email = user?.email ?? '';
+      const { error: errorActual } = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+      if (errorActual) {
+        Alert.alert('Error', 'La contraseña actual no es correcta');
+        return;
+      }
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        Alert.alert('Error', 'No se pudo cambiar la contraseña. Probá con otra distinta.');
+        return;
+      }
+      Alert.alert('Éxito', 'Contraseña cambiada correctamente');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    })();
   };
 
   const handleDeleteAccount = () => {
@@ -358,17 +351,6 @@ export default function EditarPerfilCliente() {
             }}
           >
             <Text style={styles.changeEmailText}>Cambiar email</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Recuperar Contraseña</Text>
-          <Text style={styles.recoveryText}>
-            Si olvidaste tu contraseña, puedes recibir un enlace de recuperación por email
-          </Text>
-          <TouchableOpacity style={styles.recoveryButton} onPress={handleRecoverPassword}>
-            <Mail size={20} color="#9dd9c1" />
-            <Text style={styles.recoveryButtonText}>Enviar enlace de recuperación</Text>
           </TouchableOpacity>
         </View>
 

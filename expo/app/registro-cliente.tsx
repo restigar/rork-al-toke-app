@@ -372,6 +372,8 @@ export default function RegistroCliente() {
             )}
           </TouchableOpacity>
 
+          {Platform.OS === 'web' && (
+          <>
           <View style={styles.divider}>
             <View style={styles.dividerLine} />
             <Text style={styles.dividerText}>O regístrate con</Text>
@@ -400,6 +402,8 @@ export default function RegistroCliente() {
               />
             </TouchableOpacity>
           </View>
+          </>
+          )}
             </View>
           </>
         )}

@@ -229,7 +229,7 @@ export async function cargarOfertas(): Promise<Oferta[] | null> {
     .from('ofertas')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(500);
+    .limit(1000);
 
   if (error) {
     console.log('ℹ️ No se pudieron cargar las ofertas de la nube:', error.message);
@@ -250,7 +250,7 @@ export async function cargarOfertasDia(): Promise<OfertaDelDia[] | null> {
     .from('ofertas_del_dia')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(500);
+    .limit(1000);
 
   if (error) {
     console.log('ℹ️ No se pudieron cargar las ofertas del día de la nube:', error.message);

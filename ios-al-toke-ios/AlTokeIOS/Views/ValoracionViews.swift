@@ -226,6 +226,7 @@ struct ComentariosClientesView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(.appSecondary)
             }
+            DenunciarButton(valoracion: v)
             Text(SupabaseService.fechaCorta(v.createdAt))
                 .font(.system(size: 12))
                 .foregroundStyle(.appSecondary)

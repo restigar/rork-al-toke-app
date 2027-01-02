@@ -377,6 +377,8 @@ export default function RegistroComercio() {
             )}
           </TouchableOpacity>
 
+          {Platform.OS === 'web' && (
+          <>
           <View style={styles.divider}>
             <View style={styles.dividerLine} />
             <Text style={styles.dividerText}>O regístrate con</Text>
@@ -405,6 +407,8 @@ export default function RegistroComercio() {
               />
             </TouchableOpacity>
           </View>
+          </>
+          )}
 
           <Text style={styles.note}>* Campos obligatorios</Text>
             </View>

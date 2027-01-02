@@ -22,7 +22,7 @@ struct DiaHorario: Identifiable, Equatable {
 
     static func semanaPorDefecto() -> [DiaHorario] {
         diasSemana.map { dia in
-            DiaHorario(dia: dia, abierto: dia != "Domingo", horarioCorrido: false,
+            DiaHorario(dia: dia, abierto: false, horarioCorrido: false,
                        mananaInicio: "08:00", mananaFin: "12:30",
                        tardeInicio: "16:00", tardeFin: "21:00")
         }

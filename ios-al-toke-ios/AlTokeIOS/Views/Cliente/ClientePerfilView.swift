@@ -253,6 +253,8 @@ struct EditarPerfilView: View {
                     BrandButton(title: "Guardar cambios", backgroundColor: .mint, isLoading: isLoading) {
                         Task { await guardar() }
                     }
+
+                    SeguridadCuentaView()
                 }
                 .padding(16)
             }

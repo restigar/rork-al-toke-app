@@ -3,6 +3,12 @@ import SwiftUI
 /// Router raíz: splash → bienvenida (sin sesión) o pestañas según el rol.
 struct ContentView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.openURL) private var openURL
+    @State private var actualizacion: SupabaseService.ConfigVersion?
+
+    private var versionActual: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+    }
 
     var body: some View {
         Group {
@@ -20,6 +26,34 @@ struct ContentView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: appState.isLoading)
         .animation(.easeInOut(duration: 0.2), value: appState.isLoggedIn)
+        .task { actualizacion = await SupabaseService.actualizacionObligatoria(actual: versionActual) }
+        .overlay {
+            if let actualizacion { avisoActualizacion(actualizacion) }
+        }
+    }
+
+    private func avisoActualizacion(_ config: SupabaseService.ConfigVersion) -> some View {
+        ZStack {
+            Color.brand.ignoresSafeArea()
+            VStack(spacing: 16) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 60))
+                    .foregroundStyle(.mint)
+                Text("Actualización requerida")
+                    .font(.title2.bold())
+                Text(config.mensaje)
+                    .multilineTextAlignment(.center)
+                Text("Versión actual: \(versionActual) · Requerida: \(config.minima)")
+                    .font(.footnote)
+                if let url = URL(string: config.tienda) {
+                    Button("Actualizar ahora") { openURL(url) }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.mint)
+                }
+            }
+            .foregroundStyle(.white)
+            .padding(32)
+        }
     }
 
     private var splash: some View {

@@ -17,17 +17,10 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.rork.al-toke-app",
       "infoPlist": {
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Allow $(PRODUCT_NAME) to use your location.",
-        "NSLocationAlwaysUsageDescription": "Allow $(PRODUCT_NAME) to use your location.",
-        "NSLocationWhenInUseUsageDescription": "Allow $(PRODUCT_NAME) to use your location.",
-        "UIBackgroundModes": [
-          "location",
-          "audio"
-        ],
-        "NSPhotoLibraryUsageDescription": "Allow $(PRODUCT_NAME) to access your photos",
-        "NSCameraUsageDescription": "Allow $(PRODUCT_NAME) to access your camera",
-        "NSMicrophoneUsageDescription": "Allow $(PRODUCT_NAME) to access your microphone",
-        "NSFaceIDUsageDescription": "Allow $(PRODUCT_NAME) to use Face ID."
+        "NSLocationWhenInUseUsageDescription": "Al Toke usa tu ubicación para mostrarte comercios cercanos y calcular distancias.",
+        "NSPhotoLibraryUsageDescription": "Al Toke usa tus fotos para que puedas elegir imágenes de perfil y de ofertas.",
+        "NSMicrophoneUsageDescription": "Al Toke usa el micrófono para que puedas buscar hablando.",
+        "NSFaceIDUsageDescription": "Al Toke usa Face ID para que ingreses sin escribir la contraseña."
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -42,15 +35,14 @@
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "FOREGROUND_SERVICE",
-        "FOREGROUND_SERVICE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION",
-        "CAMERA",
-        "READ_EXTERNAL_STORAGE",
-        "WRITE_EXTERNAL_STORAGE",
         "RECORD_AUDIO",
         "USE_BIOMETRIC",
         "USE_FINGERPRINT"
+      ],
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE_LOCATION",
+        "android.permission.CAMERA"
       ]
     },
     "web": {
@@ -68,29 +60,30 @@
       [
         "expo-location",
         {
-          "isAndroidForegroundServiceEnabled": true,
-          "isAndroidBackgroundLocationEnabled": true,
-          "isIosBackgroundLocationEnabled": true,
-          "locationAlwaysAndWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location."
+          "locationWhenInUsePermission": "Al Toke usa tu ubicación para mostrarte comercios cercanos y calcular distancias.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app accesses your photos to let you share them with your friends."
+          "photosPermission": "Al Toke usa tus fotos para que puedas elegir imágenes de perfil y de ofertas.",
+          "cameraPermission": false
         }
       ],
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow $(PRODUCT_NAME) to use Face ID."
+          "faceIDPermission": "Al Toke usa Face ID para que ingreses sin escribir la contraseña."
         }
       ],
       [
         "expo-secure-store",
         {
           "configureAndroidBackup": true,
-          "faceIDPermission": "Allow $(PRODUCT_NAME) to access your Face ID biometric data."
+          "faceIDPermission": "Al Toke usa Face ID para que ingreses sin escribir la contraseña."
         }
       ],
       "@react-native-community/datetimepicker",

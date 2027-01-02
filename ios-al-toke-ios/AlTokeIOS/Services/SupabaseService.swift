@@ -250,6 +250,43 @@ enum SupabaseService {
         guardarSesion(nil)
     }
 
+    static var emailActual: String { sesion?.email ?? "" }
+
+    static func cambiarContrasena(actual: String, nueva: String) async throws {
+        do { _ = try await signIn(email: emailActual, password: actual) }
+        catch { throw ServiceError(message: "La contraseña actual no es correcta.") }
+        try await actualizarUsuario(["password": nueva])
+    }
+
+    static func cambiarEmail(_ email: String) async throws {
+        try await actualizarUsuario(["email": email])
+    }
+
+    private static func actualizarUsuario(_ cambios: [String: String]) async throws {
+        let body = try JSONSerialization.data(withJSONObject: cambios)
+        let (data, status) = try await request(path: "/auth/v1/user", method: "PUT", body: body)
+        guard (200..<300).contains(status) else { throw errorDe(data, status) }
+    }
+
+    struct ConfigVersion: Sendable {
+        let minima: String
+        let mensaje: String
+        let tienda: String
+    }
+
+    /// Devuelve la configuración solo si la versión instalada debe actualizarse.
+    static func actualizacionObligatoria(actual: String) async -> ConfigVersion? {
+        guard let (data, status) = try? await request(path: "/rest/v1/app_config?clave=eq.version&select=valor", autenticado: false),
+              status == 200, let fila = (json(data) as? [[String: Any]])?.first,
+              let valor = fila["valor"] as? [String: Any],
+              valor["forceUpdate"] as? Bool == true,
+              let minima = valor["minVersion"] as? String,
+              actual.compare(minima, options: .numeric) == .orderedAscending else { return nil }
+        let mensaje = (valor["updateMessage"] as? [String: Any])?["es"] as? String
+        let tienda = (valor["storeUrls"] as? [String: Any])?["ios"] as? String
+        return ConfigVersion(minima: minima, mensaje: mensaje ?? "Actualizá la app para seguir usándola.", tienda: tienda ?? "")
+    }
+
     static func resetPassword(email: String) async throws {
         let body = try JSONSerialization.data(withJSONObject: ["email": email])
         let (data, status) = try await request(path: "/auth/v1/recover", method: "POST", body: body, autenticado: false)

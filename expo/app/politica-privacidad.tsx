@@ -21,7 +21,7 @@ export default function PoliticaPrivacidad() {
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.lastUpdate}>Última actualización: {new Date().toLocaleDateString('es-AR')}</Text>
+        <Text style={styles.lastUpdate}>Última actualización: 2 de enero de 2027</Text>
 
         <Text style={styles.paragraph}>
           En Al Toke App, nos tomamos muy en serio la privacidad de nuestros usuarios. Esta Política de Privacidad 
@@ -87,8 +87,6 @@ export default function PoliticaPrivacidad() {
         <Text style={styles.bulletPoint}>• Autenticar su identidad y proporcionar acceso seguro</Text>
         <Text style={styles.bulletPoint}>• Mostrar ofertas y comercios relevantes según su ubicación</Text>
         <Text style={styles.bulletPoint}>• Permitir que los comercios publiquen y gestionen ofertas</Text>
-        <Text style={styles.bulletPoint}>• Procesar transacciones y comisiones</Text>
-        <Text style={styles.bulletPoint}>• Enviar notificaciones sobre ofertas, actualizaciones y cambios</Text>
         <Text style={styles.bulletPoint}>• Mejorar y personalizar su experiencia en la aplicación</Text>
         <Text style={styles.bulletPoint}>• Analizar el uso de la aplicación para mejoras técnicas</Text>
         <Text style={styles.bulletPoint}>• Prevenir fraudes y actividades ilícitas</Text>
@@ -112,7 +110,6 @@ export default function PoliticaPrivacidad() {
         <Text style={styles.bulletPoint}>• Servicios de alojamiento en la nube</Text>
         <Text style={styles.bulletPoint}>• Servicios de análisis de datos</Text>
         <Text style={styles.bulletPoint}>• Servicios de mapas y geolocalización</Text>
-        <Text style={styles.bulletPoint}>• Procesadores de pago</Text>
 
         <Text style={styles.subsectionTitle}>3.3 Requisitos Legales</Text>
         <Text style={styles.paragraph}>
@@ -166,10 +163,10 @@ export default function PoliticaPrivacidad() {
           El acceso a la huella dactilar o Face ID es opcional y solo se utiliza para autenticación local en su dispositivo.
         </Text>
 
-        <Text style={styles.subsectionTitle}>7.3 Notificaciones</Text>
+        <Text style={styles.subsectionTitle}>7.3 Micrófono y Funciones con Inteligencia Artificial</Text>
         <Text style={styles.paragraph}>
-          Solicitamos permiso para enviar notificaciones push sobre ofertas y actualizaciones. Puede desactivar 
-          las notificaciones en la configuración de su dispositivo.
+          Si usa la búsqueda por voz, la búsqueda inteligente o sube una imagen, el audio, el texto buscado o la imagen 
+          pueden ser procesados por proveedores de inteligencia artificial para transcribir, ordenar resultados o moderar contenido.
         </Text>
 
         <Text style={styles.sectionTitle}>8. Privacidad de Menores</Text>
@@ -203,8 +200,7 @@ export default function PoliticaPrivacidad() {
           Si tiene preguntas, inquietudes o solicitudes relacionadas con esta Política de Privacidad o el 
           manejo de su información personal, puede contactarnos:
         </Text>
-        <Text style={styles.bulletPoint}>• Email: privacidad@altoke.app</Text>
-        <Text style={styles.bulletPoint}>• Email de soporte: soporte@altoke.app</Text>
+        <Text style={styles.bulletPoint}>• Email: info@al-toke.com</Text>
         <Text style={styles.bulletPoint}>• Desde la aplicación: Perfil → Soporte</Text>
 
         <Text style={styles.sectionTitle}>13. Legislación Aplicable</Text>

@@ -21,7 +21,7 @@ export default function TerminosCondiciones() {
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.lastUpdate}>Última actualización: {new Date().toLocaleDateString('es-AR')}</Text>
+        <Text style={styles.lastUpdate}>Última actualización: 2 de enero de 2027</Text>
 
         <Text style={styles.sectionTitle}>1. Aceptación de los Términos</Text>
         <Text style={styles.paragraph}>

@@ -238,18 +238,20 @@ struct AppFooter: View {
 
 struct LegalDocumentScreen: View {
     let title: String
-    let paragraphs: [String]
+    let bloques: [(tipo: String, texto: String)]
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Última actualización: 1 de diciembre de 2025")
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Última actualización: \(TextosLegales.fecha)")
                     .font(.system(size: 13))
                     .foregroundStyle(.appSecondary)
-                ForEach(paragraphs, id: \.self) { paragraph in
-                    Text(paragraph)
-                        .font(.system(size: 14))
+                ForEach(bloques.indices, id: \.self) { i in
+                    Text(bloques[i].texto)
+                        .font(fuente(bloques[i].tipo))
                         .foregroundStyle(.appText)
+                        .padding(.top, bloques[i].tipo == "sectionTitle" ? 10 : 0)
+                        .padding(.leading, bloques[i].tipo == "bulletPoint" ? 8 : 0)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -259,34 +261,24 @@ struct LegalDocumentScreen: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    private func fuente(_ tipo: String) -> Font {
+        switch tipo {
+        case "sectionTitle": .system(size: 17, weight: .bold)
+        case "subsectionTitle": .system(size: 15, weight: .semibold)
+        default: .system(size: 14)
+        }
+    }
 }
 
 struct TerminosView: View {
     var body: some View {
-        LegalDocumentScreen(
-            title: "Términos y Condiciones",
-            paragraphs: [
-                "1. Objeto. Al Toke es una plataforma que conecta comercios y clientes locales para difundir ofertas y promociones. Al registrarte aceptás estas condiciones.",
-                "2. Cuentas. Sos responsable de la información que brindás al registrarte y de mantener la confidencialidad de tu contraseña. Los comercios son responsables de la veracidad de las ofertas publicadas.",
-                "3. Ofertas. Las ofertas tienen vigencia limitada según las fechas y horarios cargados por cada comercio. Al Toke no garantiza la disponibilidad de los productos ni la exactitud de los precios.",
-                "4. Uso aceptable. Está prohibido publicar contenido ilegal, ofensivo, discriminatorio o material protegido por derechos de autor sin autorización. Las imágenes y videos son moderados.",
-                "5. Contacto. Para consultas escribinos a info@al-toke.com o por WhatsApp al +54 9 3756 441 056.",
-            ]
-        )
+        LegalDocumentScreen(title: "Términos y Condiciones", bloques: TextosLegales.terminos)
     }
 }
 
 struct PoliticaView: View {
     var body: some View {
-        LegalDocumentScreen(
-            title: "Política de Privacidad",
-            paragraphs: [
-                "1. Datos que recopilamos. Recopilamos tu nombre, correo electrónico, número de teléfono y, en el caso de comercios, la información del negocio y sus ofertas.",
-                "2. Uso de los datos. Usamos tus datos para operar la app, mostrarte comercios y ofertas cercanas, y gestionar tu cuenta. Tus datos se almacenan en Supabase.",
-                "3. Ubicación. Solicitamos tu ubicación únicamente para mostrarte comercios cercanos y calcular distancias. Podés revocar el permiso en cualquier momento desde Ajustes.",
-                "4. Eliminación de cuenta. Podés eliminar tu cuenta y todos tus datos desde tu perfil, o solicitándolo a info@al-toke.com. Procesamos la solicitud en un plazo máximo de 30 días.",
-                "5. Contacto. Ante cualquier duda sobre privacidad, escribinos a info@al-toke.com.",
-            ]
-        )
+        LegalDocumentScreen(title: "Política de Privacidad", bloques: TextosLegales.politica)
     }
 }

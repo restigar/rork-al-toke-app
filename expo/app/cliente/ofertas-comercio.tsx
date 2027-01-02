@@ -19,6 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import { fetchValoraciones, type Valoracion } from '../../lib/valoraciones';
 import { Estrellas } from '../../components/Estrellas';
 import ValorarComercioModal from '../../components/ValorarComercioModal';
+import { denunciarValoracion } from '../../lib/denunciar';
 
 export default function OfertasComercio() {
   const router = useRouter();
@@ -236,6 +237,9 @@ export default function OfertasComercio() {
                   <Text style={styles.comentarioFecha}>
                     {new Date(v.createdAt).toLocaleDateString()}
                   </Text>
+                  <TouchableOpacity onPress={() => denunciarValoracion(v)}>
+                    <Text style={styles.comentarioFecha}>Denunciar comentario</Text>
+                  </TouchableOpacity>
                 </View>
               ))}
             </View>

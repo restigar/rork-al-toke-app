@@ -110,6 +110,25 @@ export default function MarcarTurno() {
     router.back();
   };
 
+  const quitarTurno = async () => {
+    if (!comercio) return;
+    const fecha = selectedDate.toISOString().split('T')[0];
+    const restantes = (comercio.turnos || []).filter(t => t.fecha !== fecha);
+    const hoy = new Date().toISOString().split('T')[0];
+    const errorNube = await saveComercio({
+      ...comercio,
+      turnos: restantes,
+      estaDeTurno: restantes.some(t => t.fecha === hoy),
+    });
+    if (errorNube) {
+      Alert.alert('No se pudo quitar el turno', errorNube);
+      return;
+    }
+    setHoraInicio('');
+    setHoraFin('');
+    Alert.alert('Listo', 'Turno quitado');
+  };
+
   const isTurnoDay = (day: number) => {
     if (!comercio?.turnos) return false;
     const dateString = new Date(
@@ -256,6 +275,11 @@ export default function MarcarTurno() {
             <Save size={20} color="#fff" />
             <Text style={styles.saveButtonText}>Guardar Turno</Text>
           </TouchableOpacity>
+          {getTurnoForDay(selectedDate.getDate()) ? (
+            <TouchableOpacity style={{ alignItems: 'center', padding: 14 }} onPress={quitarTurno}>
+              <Text style={{ color: '#dc2626', fontSize: 16, fontWeight: '600' }}>Quitar turno de este día</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </ScrollView>
     </SafeAreaView>
