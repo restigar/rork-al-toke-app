@@ -19,7 +19,6 @@ import { useAuth } from '../../context/AuthContext';
 import { fetchValoraciones, type Valoracion } from '../../lib/valoraciones';
 import { Estrellas } from '../../components/Estrellas';
 import ValorarComercioModal from '../../components/ValorarComercioModal';
-import { denunciarValoracion } from '../../lib/denunciar';
 
 export default function OfertasComercio() {
   const router = useRouter();
@@ -223,27 +222,6 @@ export default function OfertasComercio() {
               )}
             </View>
           </View>
-
-          {valoraciones.length > 0 && (
-            <View style={styles.comentariosSection}>
-              <Text style={styles.comentariosTitulo}>Comentarios de clientes</Text>
-              {valoraciones.map((v) => (
-                <View key={v.id} style={styles.comentarioCard}>
-                  <View style={styles.comentarioEncabezado}>
-                    <Text style={styles.comentarioNombre}>{v.clienteNombre}</Text>
-                    <Estrellas valor={v.estrellas} tamano={14} />
-                  </View>
-                  {!!v.comentario && <Text style={styles.comentarioTexto}>{v.comentario}</Text>}
-                  <Text style={styles.comentarioFecha}>
-                    {new Date(v.createdAt).toLocaleDateString()}
-                  </Text>
-                  <TouchableOpacity onPress={() => denunciarValoracion(v)}>
-                    <Text style={styles.comentarioFecha}>Denunciar comentario</Text>
-                  </TouchableOpacity>
-                </View>
-              ))}
-            </View>
-          )}
 
           <View style={styles.ofertasSection}>
             <View style={styles.ofertasHeader}>

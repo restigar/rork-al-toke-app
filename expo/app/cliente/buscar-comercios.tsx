@@ -12,13 +12,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, MessageCircle, Map as MapIcon, Star } from 'lucide-react-native';
+import { ArrowLeft, SlidersHorizontal, MapPin, Navigation, Clock, Store, MessageCircle, ChevronDown, ChevronUp, Map as MapIcon, Star } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useBusiness } from '../../context/BusinessContext';
 import { generateText } from '../../lib/ia';
 import type { Comercio } from '../../types';
 import { coincide } from '../../lib/busqueda';
-import { fetchPromedios, type PromedioValoracion } from '../../lib/valoraciones';
+import { fetchPromedios, fetchValoraciones, type PromedioValoracion, type Valoracion } from '../../lib/valoraciones';
+import { denunciarValoracion } from '../../lib/denunciar';
 import { Estrellas } from '../../components/Estrellas';
 import ValorarComercioModal from '../../components/ValorarComercioModal';
 import { useAuth } from '../../context/AuthContext';
@@ -53,6 +54,9 @@ export default function BuscarComercios() {
   const [showFiltroMenu, setShowFiltroMenu] = useState<boolean>(false);
   const [promedios, setPromedios] = useState<Record<string, PromedioValoracion>>({});
   const [comercioAValorar, setComercioAValorar] = useState<Comercio | null>(null);
+  const [expandidoId, setExpandidoId] = useState<string | null>(null);
+  const [comentariosPorComercio, setComentariosPorComercio] = useState<Record<string, Valoracion[]>>({});
+  const [cargandoComentariosId, setCargandoComentariosId] = useState<string | null>(null);
 
   useEffect(() => {
     void fetchPromedios().then(setPromedios);
@@ -282,6 +286,17 @@ Devolvé SOLO los números de los comercios que vendan o presten lo buscado (ej:
     Linking.openURL(url);
   };
 
+  const alternarComentarios = async (comercioId: string) => {
+    if (expandidoId === comercioId) { setExpandidoId(null); return; }
+    setExpandidoId(comercioId);
+    if (comentariosPorComercio[comercioId]) return;
+    setCargandoComentariosId(comercioId);
+    try {
+      const lista = await fetchValoraciones(comercioId);
+      setComentariosPorComercio(prev => ({ ...prev, [comercioId]: lista }));
+    } finally { setCargandoComentariosId(null); }
+  };
+
   const verOfertas = (comercioId: string) => {
     router.push(`/cliente/ofertas-comercio?id=${comercioId}`);
   };
@@ -457,6 +472,42 @@ Devolvé SOLO los números de los comercios que vendan o presten lo buscado (ej:
                           </View>
                         )}
                       </View>
+
+                      <TouchableOpacity
+                        style={styles.comentariosButton}
+                        onPress={() => alternarComentarios(comercio.id)}
+                        accessibilityLabel={`Comentarios de clientes de ${comercio.nombre}`}
+                      >
+                        <MessageCircle size={16} color="#1a2332" />
+                        <Text style={styles.comentariosButtonText}>
+                          Comentarios de clientes{(promedios[comercio.id]?.cantidad ?? 0) > 0 ? ` (${promedios[comercio.id].cantidad})` : ''}
+                        </Text>
+                        {expandidoId === comercio.id ? <ChevronUp size={16} color="#1a2332" /> : <ChevronDown size={16} color="#1a2332" />}
+                      </TouchableOpacity>
+
+                      {expandidoId === comercio.id && (
+                        <View style={styles.comentariosPanel}>
+                          {cargandoComentariosId === comercio.id ? (
+                            <ActivityIndicator size="small" color="#1a2332" />
+                          ) : (comentariosPorComercio[comercio.id]?.length ?? 0) === 0 ? (
+                            <Text style={styles.comentariosVacio}>Todavía no hay comentarios de clientes.</Text>
+                          ) : (
+                            (comentariosPorComercio[comercio.id] ?? []).map((v) => (
+                              <View key={v.id} style={styles.comentarioCard}>
+                                <View style={styles.comentarioEncabezado}>
+                                  <Text style={styles.comentarioNombre}>{v.clienteNombre}</Text>
+                                  <Estrellas valor={v.estrellas} tamano={14} />
+                                </View>
+                                {!!v.comentario && <Text style={styles.comentarioTexto}>{v.comentario}</Text>}
+                                <Text style={styles.comentarioFecha}>{new Date(v.createdAt).toLocaleDateString()}</Text>
+                                <TouchableOpacity onPress={() => denunciarValoracion(v)}>
+                                  <Text style={styles.comentarioFecha}>Denunciar comentario</Text>
+                                </TouchableOpacity>
+                              </View>
+                            ))
+                          )}
+                        </View>
+                      )}
 
                       <View style={styles.botonesRow}>
                         <TouchableOpacity 
@@ -766,6 +817,50 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
     color: '#2563eb',
   },
+  comentariosButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: '#eef6f2',
+    borderWidth: 1,
+    borderColor: '#9dd9c1',
+    borderRadius: 999,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+  },
+  comentariosButtonText: {
+    fontSize: 13,
+    fontWeight: '700' as const,
+    color: '#1a2332',
+  },
+  comentariosPanel: {
+    gap: 8,
+    marginBottom: 12,
+  },
+  comentariosVacio: {
+    fontSize: 14,
+    color: '#6b7280',
+    backgroundColor: '#f9fafb',
+    borderRadius: 10,
+    padding: 12,
+  },
+  comentarioCard: {
+    backgroundColor: '#f9fafb',
+    borderRadius: 10,
+    padding: 12,
+    gap: 4,
+  },
+  comentarioEncabezado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  comentarioNombre: { fontSize: 14, fontWeight: '700' as const, color: '#1a2332', flex: 1 },
+  comentarioTexto: { fontSize: 14, color: '#374151', lineHeight: 19 },
+  comentarioFecha: { fontSize: 12, color: '#9ca3af' },
   botonesRow: {
     flexDirection: 'row',
     gap: 8,
